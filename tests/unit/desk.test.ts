@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import type { CanvasPresent, DecisionPut, FolderEvent } from '@ovh/core/contracts';
 import { canvas, user } from './canvas-helper';
+import { lists, walk } from '../../apps/web/ui/canvas/model';
 
 const author = { principal: 'planner', name: 'planner' };
 const folder = '/project';
@@ -39,7 +40,7 @@ interface Reply {
   first?: Spoken;
   next?: Spoken | null;
   then?: Spoken[];
-  sent?: { state: string };
+  sent?: { state: string; means: string };
   not_sent?: string;
   decision?: Spoken;
   decisions?: { open: number; next: Spoken[] };
@@ -352,6 +353,69 @@ test('a page that stops saying so shows nothing any more', () => {
   expect(desk.onScreen(folder, id)).toBe(true);
   wait(30_000);
   expect(desk.onScreen(folder, id)).toBe(false);
+});
+
+test('a card on a visible page counts as shown, also for an approval named from the state', () => {
+  const { put, brief, desk, answer, decisions } = call();
+  const mail = put(approval);
+  expect(brief().decisions!.next[0]).toMatchObject({
+    approval: { action: 'send this mail', recipients: ['list@example.org'] },
+  });
+  desk.shown(folder, mail.id, { revision: 1, visible: true });
+  // No status call before: the card is what showed it.
+  const reply = answer(mail.id, { option_ids: ['send'] });
+  expect(reply.sent).toMatchObject({ state: 'answered' });
+  expect(reply.unshown).toBeUndefined();
+  expect(decisions.get(folder, mail.id).answer).toMatchObject({ shown_by: 'screen' });
+});
+
+test('an approval whose named text changed since the card showed it takes no yes', () => {
+  const { put, answer, desk, text, store, session } = call();
+  const art = text('Draft');
+  const { id } = put({ ...approval, refs: [art] });
+  desk.shown(folder, id, { revision: 1, visible: true });
+  const made = store.artifacts.get(session().id, art)!;
+  store.artifacts.change(made, { revision: 1, text: 'Other' }, { kind: 'user' });
+  expect(answer(id, { option_ids: ['send'] }).not_sent).toContain('not shown');
+});
+
+test('a number means the member of a series whose card is visible', () => {
+  const { put, desk, answer, decisions } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  put({ key: 'one', series });
+  const second = put({ key: 'two', question: 'And the second?', series });
+  desk.shown(folder, second.id, { revision: 1, visible: true });
+  answer('1', { option_ids: ['skip'] });
+  expect(decisions.get(folder, second.id).state).toBe('answered');
+});
+
+test('an answer is passed on, not carried out, and the screen comes to the last one', () => {
+  const { put, answer, presented } = call();
+  const { id } = put();
+  const reply = answer(id, { option_ids: ['book'] });
+  expect(reply.sent!.means).toContain('Nothing is carried out yet');
+  expect(presented.at(-1)).toMatchObject({ ref: id });
+  const asked = put({ key: 'two' });
+  expect(answer(asked.id, { kind: 'later' }).sent!.means).toContain('put off');
+});
+
+test('the state and the cards of the screen have the same order', () => {
+  const { put, brief, read, answer, decisions, now } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  put({ key: 'a', question: 'a' });
+  put({ key: 'b', question: 'b', series: { ...series, position: 2 } });
+  put({ key: 'c', question: 'c', deadline: '2031-01-01T00:00:00.000Z' });
+  put({ key: 'd', question: 'd', series: { ...series, position: 1 } });
+  put({ key: 'e', question: 'e', deadline: '2030-01-01T00:00:00.000Z' });
+  // Put off without a time: neither the screen nor the voice names it.
+  const parked = put({ key: 'f', question: 'f' });
+  read(parked.id);
+  answer(parked.id, { kind: 'later' });
+  const screen = walk(lists(decisions.list(folder).decisions, now())).map(
+    (id) => decisions.get(folder, id).content.question,
+  );
+  expect(screen).toEqual(['e', 'c', 'a', 'd', 'b']);
+  expect(brief().decisions!.next.map(({ question }) => question)).toEqual(screen);
 });
 
 test('long texts are cut in the state and paged in a sheet', () => {

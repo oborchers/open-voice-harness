@@ -58,16 +58,17 @@ export function useFollowCall(
   }, [client, follow, presented, shows]);
 }
 
-/** Says that the card of an approval is open on a visible page, and when it no longer is. */
+/**
+ * Says which card is open on a visible page, and when it no longer is. The voice takes it as
+ * shown: an approval on it needs no reading aloud.
+ */
 export function useShownReport(
   { api, env }: { api: Api; env: BrowserEnv },
   decision: Decision,
 ): void {
-  const id = decision.content.approval ? decision.id : undefined;
-  const { revision } = decision;
+  const { id, revision } = decision;
   useEffect(() => {
-    if (!id) return;
-    // A lost report only means that the voice reads the approval aloud.
+    // A lost report only means that the voice shows or reads it again.
     const report = (visible: boolean) =>
       void api.shownDecision(id, { revision, visible }).catch(() => {});
     const now = () => report(env.pageVisible());

@@ -3,10 +3,16 @@
  * chose, the versions that were shown and given to the model and those open on a visible page. It lasts one call.
  */
 /** What the model was given and the user could see of a decision when it was shown. */
-interface Shown {
+export interface Shown {
   revision: number;
   fingerprint: string | undefined;
   onScreen: boolean;
+}
+
+interface Visible {
+  revision: number;
+  fingerprint: string | undefined;
+  at: number;
 }
 
 export interface DeskCallState {
@@ -17,7 +23,7 @@ export interface DeskCallState {
   /** By number: the decision that was last shown under it. */
   numbers: Map<string, string>;
   /** By decision ID: the version that is open on a visible page, and when that was last said. */
-  visible: Map<string, { revision: number; at: number }>;
+  visible: Map<string, Visible>;
 }
 
 export class DeskCalls {
@@ -28,7 +34,7 @@ export class DeskCalls {
     const since = this.callSince(folder);
     const known = this.folders.get(folder);
     if (known && known.since === since) return known;
-    const visible = known?.visible ?? new Map<string, { revision: number; at: number }>();
+    const visible = known?.visible ?? new Map<string, Visible>();
     const next = { since, given: new Map(), numbers: new Map(), visible };
     this.folders.set(folder, next);
     return next;

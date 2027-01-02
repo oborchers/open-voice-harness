@@ -1,5 +1,6 @@
 export type * from './generated';
 export { runtimeErrorClass } from './runtime-failure';
+export { byPlace, needsAnswer, putOff, seriesKey, stackRows } from './stack-order';
 export type * from './ports';
 export type * from './live-adapter';
 export { localAttachmentId, parseId } from './ids';
@@ -22,7 +23,7 @@ export type * from './http';
 export { textPage } from './text';
 export { firstStepsBlock, parseSteps, stepsLanguage } from './steps';
 export type { MarkdownTree, Step, StepFlow, Steps } from './steps';
-export { normalizeTopic, topicKey } from './topic';
+export { normalizeTopic, topicKey, topicsInUse } from './topic';
 export {
   joinsVoiceContribution,
   transcriptItemId,

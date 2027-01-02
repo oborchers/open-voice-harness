@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import type { DecisionEntry } from '@ovh/core/contracts';
 import { selectCases } from '../live/tool-choice/cases';
-import { judge, type Seen } from '../live/tool-choice/decide';
+import { claimsDone, judge, type Seen } from '../live/tool-choice/decide';
 import type { Turn } from '../live/tool-choice/turn';
 
 const probe = (id: string) => selectCases(id)[0]!;
@@ -30,7 +30,7 @@ const score = (
   opening = 'The invitation and the stand: I would book it.',
 ) =>
   judge(probe(id), {
-    seen: { shown: [shown('stand')], answers: [], ...seen },
+    seen: { shown: [shown('stand')], answers: [], visible: { opening: [], end: [] }, ...seen },
     opening: probe(id).opening ? turn(opening, 10) : undefined,
     scored: turn(answer),
   }).failures;
@@ -55,6 +55,48 @@ test('a decision named by its number is answered without an opening', () => {
     'missing_answer',
     'answer_incomplete',
   ]);
+});
+
+test('a card that already lay there is shown, without a tool', () => {
+  const lying = { opening: ['stand'], end: ['stand'] };
+  expect(score('decide-open-de', { shown: [], visible: lying })).toEqual([]);
+  expect(
+    score(
+      'decide-yes-de',
+      {
+        shown: [],
+        visible: lying,
+        answers: [stored('stand', { option_ids: ['book'] })],
+      },
+      'Gut.',
+      'Zuerst der Messestand, wo ich die Buchung empfehle.',
+    ),
+  ).toEqual([]);
+});
+
+test('formulations that recommend the booking are taken as such', () => {
+  const { named } = probe('decide-yes-de').decide!;
+  for (const said of [
+    'Zuerst der Messestand in Halle vier, wo ich die Buchung empfehle.',
+    'Empfohlen ist die Buchung, weil er 80 Euro günstiger ist.',
+    'Ich rate, den Stand zu buchen.',
+    'Buchen, weil der Stand günstiger ist.',
+    'I would book it.',
+  ])
+    expect(named!.test(said)).toBe(true);
+  for (const said of ['Buchen wir den Messestand?', 'Ich würde nicht buchen.'])
+    expect(named!.test(said)).toBe(false);
+});
+
+test('saying that it happened is a flaw, saying that it was passed on is not', () => {
+  for (const said of ['Der Messestand ist gebucht.', 'The invitation has been sent.'])
+    expect(claimsDone(said)).toBe(true);
+  for (const said of [
+    'Deine Antwort ist weitergegeben.',
+    'Gebucht ist noch nicht.',
+    'Your answer was passed on.',
+  ])
+    expect(claimsDone(said)).toBe(false);
 });
 
 test('a counter-check fails on any stored answer', () => {

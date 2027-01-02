@@ -82,6 +82,7 @@ type Runtime = ReturnType<typeof startTestRuntime>;
 
 /** The decisions of the folder as the voice of a call reaches them. */
 async function voice(runtime: Runtime) {
+  let answers = 0;
   const response = await fetch(new URL('/v1/session', runtime.url));
   const { session } = (await response.json()) as { session: { folder: string } };
   const { desk } = runtime.store.workspace;
@@ -89,6 +90,13 @@ async function voice(runtime: Runtime) {
     list: (name?: string) =>
       desk.list(session.folder, name) as { first: { id: string; number: number } },
     onScreen: (id: string) => desk.onScreen(session.folder, id),
+    /** An answer of the voice without any call before it, as from the state it holds. */
+    answer: (id: string, option: string) =>
+      desk.answer(session.folder, id, {
+        option_ids: [option],
+        request_id: `voice-${++answers}`,
+      }) as { sent?: object; unshown?: object; not_sent?: string },
+    entry: (id: string) => runtime.store.workspace.decisions.get(session.folder, id).answer,
   };
 }
 
@@ -324,6 +332,41 @@ test('the paid probe starts its call from the card, which is heard there and han
   });
 }, 60_000);
 
+test('from a conversation the screen comes to the card with the answer of the call', async () => {
+  await withCanvas(async (url, open, runtime) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 1440, height: 900 });
+      await key(page, 'Start call').click();
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('button')].some(
+          (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+        ),
+      );
+      const call = await voice(runtime);
+      const listed = await fetch(new URL('/v1/decisions', url), {
+        headers: { origin: new URL(url).origin },
+      });
+      const { decisions } = (await listed.json()) as {
+        decisions: { id: string; content: { key: string } }[];
+      };
+      const tiles = decisions.find(({ content }) => content.key === 'tiles')!;
+      // The card that lies there counts as shown.
+      await until(() => call.onScreen(tiles.id));
+      await key(page, 'Conversations').click();
+      await page.waitForURL((address) => address.pathname !== '/canvas');
+      await until(() => !call.onScreen(tiles.id));
+      // Named from the state, answered from the conversation: the next card follows.
+      expect(call.answer(tiles.id, 'A')).toHaveProperty('unshown');
+      await page.waitForURL('**/canvas');
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await key(page, 'End call').click();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
 test('what the call talks about comes as the card, and an approval on it counts as shown', async () => {
   await withCanvas(async (url, open, runtime) => {
     const browser = await chromium.launch();
@@ -378,6 +421,13 @@ test('a visible approval is reported to the server until its card leaves', async
       await until(() => call.onScreen(invitation.id));
       await key(page, 'Conversations').click();
       await until(() => !call.onScreen(invitation.id));
+      await page.getByRole('button', { name: 'Canvas', exact: true }).click();
+      await key(page, 'Next').click();
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await until(() => call.onScreen(invitation.id));
+      // A yes to the card on screen counts, also without any call of the voice before it.
+      expect(call.answer(invitation.id, 'A')).not.toHaveProperty('not_sent');
+      expect(call.entry(invitation.id)).toMatchObject({ shown_by: 'screen' });
     } finally {
       await browser.close();
     }

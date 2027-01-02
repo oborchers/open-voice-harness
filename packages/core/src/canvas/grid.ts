@@ -1,4 +1,7 @@
-/** The desk grid: places and sizes are whole cells, without the gap that the screen draws. */
+/**
+ * The desk grid: places and sizes are whole cells, without the gap that the screen draws. The rows
+ * are those of one screen page. A field of a topic grows downward past them.
+ */
 export const columns = 96;
 export const rows = 54;
 export const minWidth = 12;
@@ -25,9 +28,9 @@ export function clamp(value: number, low: number, high: number): number {
   return Math.min(Math.max(Math.round(value), low), high);
 }
 
-/** The place of a rect inside the grid, moved only as far as needed. */
-export function inside({ x, y, w, h }: Rect): Rect {
-  return { x: clamp(x, 0, columns - w), y: clamp(y, 0, rows - h), w, h };
+/** The place of a rect inside a field of this height, moved only as far as needed. */
+export function inside({ x, y, w, h }: Rect, height = Infinity): Rect {
+  return { x: clamp(x, 0, columns - w), y: clamp(y, 0, Math.max(0, height - h)), w, h };
 }
 
 const third = (value: number, whole: number) => Math.min(2, Math.floor((value * 3) / whole));

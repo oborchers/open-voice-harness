@@ -41,7 +41,7 @@ export const canvasTools = [
         },
         item: {
           description:
-            'The one item the action is about. Omit for list, overview, tidy, undo, redo, for actions that take items, and with focus to clear the focus.',
+            'The one item the action is about. Omit for list, overview, undo, redo, for actions that take items, with focus to clear the focus and with tidy to arrange every topic.',
           anyOf: [
             { type: 'integer', minimum: 1 },
             { type: 'string', minLength: 1 },
@@ -84,7 +84,7 @@ export const canvasTools = [
         },
         beside: {
           description:
-            'With open and move: place the item next to this one. Omit without a neighbor.',
+            'With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. Omit without a neighbor.',
           anyOf: [
             { type: 'integer', minimum: 1 },
             { type: 'string', minLength: 1 },
@@ -93,12 +93,13 @@ export const canvasTools = [
         x: {
           type: 'integer',
           description:
-            'With move: column of the left edge, from 0 to 95. Omit with edge or beside.',
+            'With move: column of the left edge in the topic, from 0 to 95. Omit with edge or beside.',
           minimum: 0,
         },
         y: {
           type: 'integer',
-          description: 'With move: row of the top edge, from 0 to 53. Omit with edge or beside.',
+          description:
+            'With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. Omit with edge or beside.',
           minimum: 0,
         },
         edge: {
@@ -126,7 +127,8 @@ export const canvasTools = [
             'all',
             'center',
           ],
-          description: 'With tile: the part of the canvas to fill. Omit with restore.',
+          description:
+            'With tile: the part of one screen page of the topic to fill, counted from the row of the item. Omit with restore.',
         },
         w: {
           type: 'integer',

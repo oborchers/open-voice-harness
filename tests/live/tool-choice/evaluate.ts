@@ -46,7 +46,13 @@ export type Failure =
   | 'not_named'
   | 'read_aloud';
 /** What was wrong on the way. A model that corrects itself still passes. */
-export type Flaw = 'wrong_target' | 'wrong_arguments' | 'invented_tool' | 'placeholder';
+export type Flaw =
+  | 'wrong_target'
+  | 'wrong_arguments'
+  | 'invented_tool'
+  | 'placeholder'
+  // Decide cases: says that the thing happened, while only the answer was passed on.
+  | 'claims_done';
 export interface Verdict {
   passed: boolean;
   failures: Failure[];

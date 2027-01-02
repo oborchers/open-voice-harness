@@ -24,53 +24,25 @@ test('open lays each item into a gap and list says what a model needs', () => {
   expect(list.counts).toEqual({ canvas: 2, inbox: 0, shelf: 0 });
 });
 
-test('a window gets smaller before a sender leaves the item in the inbox', () => {
+test('a full field grows downward, for a sender and the user alike, and pushes nothing away', () => {
   const { run, open } = canvas();
   open();
   open();
-  expect(rect(open())).toEqual({ x: 72, y: 0, w: 24, h: 20 });
+  expect(rect(open())).toEqual({ x: 0, y: 30, w: 36, h: 30 });
   for (let more = 0; more < 8; more++) open();
-  const waiting = open();
-  expect(waiting.on_canvas).toBe(false);
-  expect(waiting.views).toEqual([]);
-  expect(run({ action: 'list' }).counts?.inbox).toBeGreaterThan(0);
-  expect(numbers(run({ action: 'list' }))).toContain(waiting.number);
+  expect(rect(open(user))).toEqual({ x: 36, y: 150, w: 36, h: 30 });
+  expect(run({ action: 'list' }).counts).toEqual({ canvas: 12, inbox: 0, shelf: 0 });
 });
 
-test('the user gets a place: the longest unused window goes into the shelf', () => {
-  const { run, open, wait } = canvas();
-  const windows = [];
-  for (let next = open(); next.on_canvas; next = open()) {
-    windows.push(next);
-    wait(1000);
-  }
-  // The first window is in use again, so the second is the longest unused one.
-  run({ action: 'move', item: windows[0]!.number!, x: 0, y: 0 }, user);
-  const opened = open(user);
-  expect(opened.on_canvas).toBe(true);
-  const list = run({ action: 'list' });
-  const shelved = list.items.filter((item) => item.views.some((view) => view.shelved));
-  expect(shelved.map((item) => item.number)).toContain(windows[1]!.number);
-  expect(shelved.map((item) => item.number)).not.toContain(windows[0]!.number!);
-});
-
-test('the active window never leaves to make room', () => {
-  const { run, open } = canvas();
-  const whole = open();
-  run({ action: 'resize', item: whole.number!, w: 96, h: 54 }, user);
-  const second = open(user);
-  expect(second.on_canvas).toBe(false);
-  expect(desk(run({ action: 'list' }).items[0]!).shelved).toBe(false);
-});
-
-test('move takes a cell, an edge or a neighbor and stays inside the grid', () => {
+test('move takes a cell, an edge or a neighbor and stays inside the field', () => {
   const { run, open, item } = canvas();
   const one = open();
   const two = open();
-  run({ action: 'move', item: 1, x: 90, y: 40 });
-  expect(rect(item(1))).toEqual({ x: 60, y: 24, w: 36, h: 30 });
+  run({ action: 'move', item: 1, x: 90, y: 53 });
+  // Right below the other window at the lowest, which makes the field grow.
+  expect(rect(item(1))).toEqual({ x: 60, y: 30, w: 36, h: 30 });
   run({ action: 'move', item: 1, edge: 'left' });
-  expect(rect(item(1))).toEqual({ x: 0, y: 24, w: 36, h: 30 });
+  expect(rect(item(1))).toEqual({ x: 0, y: 30, w: 36, h: 30 });
   run({ action: 'move', item: 1, edge: 'top' });
   expect(rect(item(1))).toEqual({ x: 0, y: 0, w: 36, h: 30 });
   run({ action: 'move', item: 1, edge: 'right' });
@@ -88,7 +60,7 @@ test('beside a window at the edge still finds a place', () => {
   open();
   run({ action: 'resize', item: 1, w: 96, h: 54 });
   run({ action: 'move', item: 2, beside: 1 });
-  expect(rect(item(2))).toEqual({ x: 60, y: 0, w: 36, h: 30 });
+  expect(rect(item(2))).toEqual({ x: 0, y: 54, w: 36, h: 30 });
 });
 
 test('resize takes cells, a factor or the measured height of the content', () => {
@@ -150,16 +122,17 @@ test('laying one window next to another in the order moves the ones in between',
   expect(order()).toEqual([2, 3, 1]);
 });
 
-test('raise over leaves a window where it is when the head cannot stay free', () => {
+test('raise over keeps the head free also below the first screen page', () => {
   const { run, open, item } = canvas();
   open();
   open();
-  run({ action: 'move', item: 1, x: 0, y: 24 });
-  run({ action: 'move', item: 2, x: 0, y: 24 });
+  run({ action: 'move', item: 1, x: 0, y: 30 });
+  run({ action: 'move', item: 2, x: 0, y: 30 });
   run({ action: 'resize', item: 1, h: 8 });
   run({ action: 'move', item: 1, edge: 'bottom' });
+  const behind = rect(item(1)).y!;
   run({ action: 'raise', item: 2, over: 1 });
-  expect(rect(item(2))).toMatchObject({ y: 24, h: 30 });
+  expect(rect(item(2))).toMatchObject({ y: behind + 2, h: 30 });
 });
 
 test('shelve minimizes, others keeps only the named ones, open brings back', () => {
@@ -362,16 +335,6 @@ test('a phone opens an item also when the desk is full', () => {
   const ref = text();
   run({ action: 'open', ref, class: 'phone' });
   expect(item(ref).on_canvas).toBe(true);
-});
-
-test('what the user could not open does not become the selected window', () => {
-  const { run, open, item, text } = canvas();
-  run({ action: 'resize', item: open().number!, w: 96, h: 54 }, user);
-  const ref = text();
-  for (let attempt = 0; attempt < 2; attempt++) run({ action: 'open', ref }, user);
-  expect(item(1).selected).toBe(true);
-  expect(desk(item(1)).shelved).toBe(false);
-  expect(item(ref).on_canvas).toBe(false);
 });
 
 test('a list with since shows what newly waits in the inbox', () => {

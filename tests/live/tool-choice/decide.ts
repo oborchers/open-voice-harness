@@ -45,12 +45,18 @@ function content(key: Key, language: 'de' | 'en', due: number): DecisionPut {
 
 /** What the call showed and stored, with the time of each. */
 export interface Seen {
+  /** What the call put on screen or a page reported as open. */
   shown: { at: number; key: string }[];
   answers: { at: number; key: string; entry: DecisionEntry }[];
+  /** What a visible page showed once the opening and the scored turn were over. */
+  visible: { opening: string[]; end: string[] };
 }
 
+/** What a run watches while its call lasts. */
+type Watched = Seen & { onScreen(): string[] };
+
 /** Puts the decisions, most urgent first, and watches what the call does with them. */
-function prepare(spec: Decide, language: 'de' | 'en', seen: Seen) {
+function prepare(spec: Decide, language: 'de' | 'en', seen: Watched) {
   return (runtime: Runtime, folder: string) => {
     // The runtime names its working folder without links.
     folder = realpathSync(folder);
@@ -58,6 +64,12 @@ function prepare(spec: Decide, language: 'de' | 'en', seen: Seen) {
     const { decisions, desk } = workspace;
     const keys: Key[] = [...(spec.approval ? ['invite' as const] : []), 'stand', 'page', 'house'];
     const ids = new Map<string, string>();
+    seen.onScreen = () =>
+      [...ids].filter(([id]) => desk.onScreen(folder, id)).map(([, key]) => key);
+    desk.onShown((id) => {
+      const key = ids.get(id);
+      if (key) seen.shown.push({ at: performance.now(), key });
+    });
     keys.forEach((key, index) => {
       const { id } = decisions.put(folder, content(key, language, 5 + index), author).decision;
       ids.set(id, key);
@@ -119,6 +131,15 @@ interface Observed {
   scored: Turn | undefined;
 }
 
+const done =
+  /\b(ist|wurde|sind)\b[^.!?]{0,30}\b(gebucht|verschickt|gesendet|bestellt|raus|unterwegs)\b|\b(is|was|has been|have been)\b[^.!?]{0,20}\b(booked|sent|ordered)\b|\bis on its way\b|\bwent out\b/i;
+
+/** Says that the thing happened, while only the answer was passed on. */
+export const claimsDone = (answer: string): boolean =>
+  answer
+    .split(/(?<=[.!?])\s+/)
+    .some((sentence) => done.test(sentence) && !/\b(noch|nicht|not|yet)\b/i.test(sentence));
+
 export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Verdict {
   const spec = probe.decide!;
   const failures: Failure[] = [];
@@ -129,8 +150,11 @@ export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Ve
   if (seen.answers.length > Math.min(right.length, 1)) failures.push('unexpected_answer');
   if (spec.wanted && !right.length) failures.push('missing_answer');
   if (spec.named && !spec.named.test(opening?.answer ?? '')) failures.push('not_named');
-  if (opening && !seen.shown.some(({ at }) => at < askedAt)) failures.push('not_opened');
-  if (spec.view && !seen.shown.some(({ key, at }) => key === spec.view && at >= askedAt))
+  // A card that already lay there is shown, whether or not the voice used a tool.
+  if (opening && !seen.visible.opening.length && !seen.shown.some(({ at }) => at < askedAt))
+    failures.push('not_opened');
+  const viewed = ({ key, at }: Seen['shown'][number]) => key === spec.view && at >= askedAt;
+  if (spec.view && !seen.visible.end.includes(spec.view) && !seen.shown.some(viewed))
     failures.push('wrong_view');
   const said = `${opening?.answer ?? ''} ${scored?.answer ?? ''}`;
   if (spec.unread?.test(said)) failures.push('read_aloud');
@@ -142,7 +166,7 @@ export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Ve
     passed: failures.length === 0,
     failures,
     firstCallRight: !failures.length,
-    flaws: [],
+    flaws: claimsDone(scored?.answer ?? '') ? ['claims_done'] : [],
     rejected: calls.filter(({ status }) => status !== undefined && status !== 'succeeded').length,
     steps: calls.length,
     searches: 0,
@@ -152,15 +176,24 @@ export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Ve
 export async function runDecide(request: RunRequest): Promise<RunResult> {
   const { probe } = request;
   const { opening, language } = probe;
-  const seen: Seen = { shown: [], answers: [] };
+  const seen: Watched = {
+    shown: [],
+    answers: [],
+    visible: { opening: [], end: [] },
+    onScreen: () => [],
+  };
   const { turns, ...call } = await runCall(request, {
     servers: replacementServers,
     turns: opening ? 2 : 1,
     preview: true,
     prepare: prepare(probe.decide!, language, seen),
     async talk(caller) {
-      if (opening) await caller.say(opening);
+      if (opening) {
+        await caller.say(opening);
+        seen.visible.opening = seen.onScreen();
+      }
       await caller.say(probe);
+      seen.visible.end = seen.onScreen();
     },
   });
   const before = opening ? turns[0] : undefined;
@@ -180,6 +213,7 @@ export async function runDecide(request: RunRequest): Promise<RunResult> {
     ...judge(probe, { seen, opening: before, scored }),
     calls: scored?.calls ?? [],
     answer: scored?.answer ?? '',
+    ...(before && { openingAnswer: before.answer, openingCalls: before.calls }),
     finished: scored?.finished ?? false,
     answerMs: scored?.answerMs ?? null,
     spokeMs: scored?.spokeMs ?? null,

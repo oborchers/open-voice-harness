@@ -1,4 +1,5 @@
 import type { CanvasClass, CanvasItemId, DatabasePort } from '../contracts';
+import type { Rect } from './grid';
 
 export interface View {
   x?: number;
@@ -21,6 +22,13 @@ export interface Item {
   set: string | null;
   usedAt: string;
   views: Partial<Record<CanvasClass, View>>;
+}
+
+/** The place and size of an item on a screen, if it has one. */
+export function rectOf(item: Item, screen: CanvasClass): Rect | undefined {
+  const view = item.views[screen];
+  if (view?.x === undefined) return;
+  return { x: view.x, y: view.y!, w: view.w!, h: view.h! };
 }
 
 const newView = (): View => ({ z: 0, shelved: false, folded: false, zoom: 100 });

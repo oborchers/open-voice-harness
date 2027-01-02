@@ -31,6 +31,9 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
   sentMs?: number | null;
   /** Decide cases: every answer that the run stored. */
   stored?: object[];
+  /** Decide cases: what the turn before the scored one said and called. */
+  openingAnswer?: string;
+  openingCalls?: object[];
 }
 
 /**

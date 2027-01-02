@@ -1,6 +1,8 @@
 import {
   InputError,
   InvalidInput,
+  needsAnswer,
+  stackRows,
   type CanvasPresent,
   type DatabasePort,
   type Decision,
@@ -11,8 +13,8 @@ import {
 import type { Clock } from '../contracts';
 import { DocumentMissing, type Documents } from '../canvas';
 import { DecisionMissing, DecisionRefused, type Decisions } from '../decision';
-import { DeskCalls, type DeskCallState } from './desk-call';
-import { decisionLineOf, decisionOf, sheetLineOf, sheetOf, unshownOf } from './desk-view';
+import { DeskCalls, type DeskCallState, type Shown } from './desk-call';
+import { decisionLineOf, decisionOf, sentOf, sheetLineOf, sheetOf, unshownOf } from './desk-view';
 
 export interface DeskPorts {
   db: DatabasePort;
@@ -51,16 +53,6 @@ const matches = (
   scope: string | undefined,
   { area, topic }: { area?: string | undefined; topic?: string | undefined },
 ): boolean => !scope || [area, topic].some((name) => name?.toLowerCase() === scope.toLowerCase());
-
-/** Deadline first, then the order of arrival. No model sorts. */
-const byUrgency = (a: Decision, b: Decision): number =>
-  (a.content.deadline ? Date.parse(a.content.deadline) : Number.MAX_SAFE_INTEGER) -
-    (b.content.deadline ? Date.parse(b.content.deadline) : Number.MAX_SAFE_INTEGER) ||
-  a.created_at.localeCompare(b.created_at) ||
-  (a.number ?? 0) - (b.number ?? 0) ||
-  // Within a series its own order, else the order of the IDs, which is that of their making.
-  (a.content.series?.position ?? 0) - (b.content.series?.position ?? 0) ||
-  a.id.localeCompare(b.id);
 
 /** Decisions and sheets of a working folder as a call reaches them. */
 export class Desk {
@@ -136,7 +128,8 @@ export class Desk {
   /** The answer of the user, spoken or typed in a call. A sheet is only seen. */
   answer(folder: string, id: string, input: DeskAnswer): object {
     // The decisions of a series share a number: it means the one that was last shown under it.
-    const found = this.find(folder, this.calls.of(folder).numbers.get(id) ?? id);
+    const named = this.calls.of(folder).numbers.get(id) ?? this.onCard(folder, id) ?? id;
+    const found = this.find(folder, named);
     if ('sheet' in found) {
       if (found.sheet.basis)
         throw new InputError('This sheet is what a question rests on. Answer the question.');
@@ -152,7 +145,9 @@ export class Desk {
     const decision = this.ports.decisions.get(folder, id);
     const call = this.calls.of(folder);
     if (visible && decision.revision === revision) {
-      call.visible.set(id, { revision, at: Date.parse(this.ports.clock.now()) });
+      const { fingerprint } = decision;
+      const at = Date.parse(this.ports.clock.now());
+      call.visible.set(id, { revision, fingerprint, at });
       for (const watcher of this.watchers) watcher(id);
     } else if (call.visible.get(id)?.revision === revision) call.visible.delete(id);
   }
@@ -165,12 +160,23 @@ export class Desk {
 
   /** Whether the current version of a decision is open on a visible page. */
   onScreen(folder: string, id: string): boolean {
-    return this.visible(this.calls.of(folder), this.ports.decisions.get(folder, id));
+    return !!this.visible(this.calls.of(folder), this.ports.decisions.get(folder, id));
+  }
+
+  /** The card under this number that a visible page shows. */
+  private onCard(folder: string, number: string): string | undefined {
+    const call = this.calls.of(folder);
+    return [...call.visible.keys()].find((id) => {
+      const decision = this.ports.decisions.get(folder, id);
+      return String(decision.number) === number && !!this.visible(call, decision);
+    });
   }
 
   private decide(folder: string, decision: Decision, input: DeskAnswer): object {
     const call = this.calls.of(folder);
-    const known = call.given.get(decision.id);
+    // A card that is open on a visible page was shown as much as one that the voice asked for.
+    const card = this.visible(call, decision);
+    const known = call.given.get(decision.id) ?? (card && { ...card, onScreen: true });
     // An approval counts only for content that was shown or read aloud. Any other decision may be
     // answered by its number or subject before the call has shown it, and the answer can be changed.
     const unread =
@@ -193,10 +199,13 @@ export class Desk {
       return this.unsent(folder, call, error.decision, error.message);
     }
     if (answered.number) call.numbers.set(String(answered.number), answered.id);
+    const following = this.following(folder, call, answered.id);
+    // After the last one the screen comes to what was just answered.
+    if (following.next === null) this.show(folder, call, answered);
     return {
-      sent: { number: answered.number, id: answered.id, state: answered.state },
+      sent: sentOf(answered, input.kind),
       ...(known === undefined && { unshown: unshownOf(answered) }),
-      ...this.following(folder, call, answered.id),
+      ...following,
     };
   }
 
@@ -208,7 +217,11 @@ export class Desk {
   }
 
   /** The next one, already on screen, or what is left elsewhere. */
-  private following(folder: string, call: DeskCallState, done: string): object {
+  private following(
+    folder: string,
+    call: DeskCallState,
+    done: string,
+  ): { open: number; next: object | null; finished?: string; due_elsewhere?: object[] } {
     const waiting = this.waiting(folder, call.scope).filter(({ id }) => id !== done);
     const next = waiting[0];
     if (next) return { open: waiting.length, next: this.show(folder, call, next) };
@@ -245,7 +258,7 @@ export class Desk {
         fingerprint: decision.fingerprint!,
         // Open when it was named or open now. A page hidden in between took nothing back.
         shown_by:
-          call.given.get(decision.id)!.onScreen || this.visible(call, decision)
+          call.given.get(decision.id)?.onScreen || this.visible(call, decision)
             ? 'screen'
             : 'read_aloud',
         shown_revision: decision.revision,
@@ -257,16 +270,19 @@ export class Desk {
   /** Gives the model the whole decision and puts it on the screen of the call. */
   private show(folder: string, call: DeskCallState, decision: Decision) {
     const { id, revision, fingerprint, number } = decision;
-    const onScreen = this.visible(call, decision);
+    const onScreen = !!this.visible(call, decision);
     call.given.set(id, { revision, fingerprint, onScreen });
     if (number) call.numbers.set(String(number), id);
     this.ports.present(folder, [id], this.focus(folder, call, id));
     return decisionOf(decision, onScreen);
   }
 
-  private visible(call: DeskCallState, { id, revision }: Decision): boolean {
+  /** What a visible page shows of this version, as long as it keeps saying so. */
+  private visible(call: DeskCallState, { id, revision, fingerprint }: Decision): Shown | undefined {
     const seen = call.visible.get(id);
-    return seen?.revision === revision && Date.parse(this.ports.clock.now()) - seen.at < shownForMs;
+    if (!seen || seen.revision !== revision || seen.fingerprint !== fingerprint) return;
+    if (Date.parse(this.ports.clock.now()) - seen.at >= shownForMs) return;
+    return { revision, fingerprint, onScreen: true };
   }
 
   private focus(folder: string, { scope }: DeskCallState, ref: string): CanvasPresent {
@@ -293,13 +309,11 @@ export class Desk {
 
   private waiting(folder: string, scope?: string): Decision[] {
     const now = Date.parse(this.ports.clock.now());
-    return this.open(folder)
-      .filter(
-        (decision) =>
-          !(decision.snoozed_until && Date.parse(decision.snoozed_until) > now) &&
-          matches(scope, decision.content),
-      )
-      .sort(byUrgency);
+    const waiting = this.open(folder).filter(
+      (decision) => needsAnswer(decision, now) && matches(scope, decision.content),
+    );
+    // The order of the cards on screen.
+    return stackRows(waiting).flatMap(({ members }) => members);
   }
 
   /** Every open decision, over the pages of the store, so that an old urgent one is not lost. */

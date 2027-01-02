@@ -8215,7 +8215,7 @@ export interface CanvasCommand {
     | "undo"
     | "redo";
   /**
-   * The one item the action is about. Omit for list, overview, tidy, undo, redo, for actions that take items, and with focus to clear the focus.
+   * The one item the action is about. Omit for list, overview, undo, redo, for actions that take items, with focus to clear the focus and with tidy to arrange every topic.
    */
   item?: CanvasItemRef;
   /**
@@ -8237,15 +8237,15 @@ export interface CanvasCommand {
    */
   ref?: string;
   /**
-   * With open and move: place the item next to this one. Omit without a neighbor.
+   * With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. Omit without a neighbor.
    */
   beside?: CanvasItemRef;
   /**
-   * With move: column of the left edge, from 0 to 95. Omit with edge or beside.
+   * With move: column of the left edge in the topic, from 0 to 95. Omit with edge or beside.
    */
   x?: number;
   /**
-   * With move: row of the top edge, from 0 to 53. Omit with edge or beside.
+   * With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. Omit with edge or beside.
    */
   y?: number;
   /**
@@ -8253,7 +8253,7 @@ export interface CanvasCommand {
    */
   edge?: "left" | "right" | "top" | "bottom";
   /**
-   * With tile: the part of the canvas to fill. Omit with restore.
+   * With tile: the part of one screen page of the topic to fill, counted from the row of the item. Omit with restore.
    */
   zone?:
     | "left"
@@ -8420,7 +8420,19 @@ export interface CanvasItem {
    */
   sender?: string;
   /**
-   * Place of the window in words, such as top left. Absent unless it shows as a window.
+   * The subject that the item belongs to. Each topic has its own field for places. Absent without one.
+   */
+  topic?: string;
+  /**
+   * The part of life or work: its own, else the one last used with its topic. Absent without one.
+   */
+  area?: string;
+  /**
+   * Answered or finished: out of sight and holding no place until it waits for the user again. Absent otherwise.
+   */
+  settled?: true;
+  /**
+   * Place of the window within its topic in words, such as top left. Absent unless it shows as a window.
    */
   where?: string;
   /**
@@ -8438,7 +8450,7 @@ export interface CanvasItem {
   views: CanvasView[];
 }
 /**
- * A property that undo or redo left as it is.
+ * A property that undo, redo or the restore of a tile left as it is.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CanvasConflict".
@@ -8448,7 +8460,7 @@ export interface CanvasConflict {
   number?: number;
   property: "on_canvas" | "place" | "size" | "layer" | "shelved" | "folded" | "pinned" | "zoom" | "set";
   /**
-   * Who changed the property later.
+   * Who changed the property later, or moved the item to another topic.
    */
   by: string;
 }
@@ -8492,11 +8504,26 @@ export interface CanvasResult {
    * With since: what others changed.
    */
   changes?: CanvasChange[];
+  /**
+   * With list: the topics of the items, in the order of their first use.
+   */
+  topics?: DecisionTopic[];
   counts?: CanvasCounts;
   /**
    * Pass as after to read the rest. Absent when nothing follows.
    */
   next?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionTopic".
+ */
+export interface DecisionTopic {
+  topic: string;
+  /**
+   * The area last used with this topic.
+   */
+  area?: string;
 }
 /**
  * Data of the canvas.present event: a view change that is not stored.
@@ -9096,17 +9123,6 @@ export interface DecisionSimilar {
    * The words or chosen options of the answer, if it has one.
    */
   answer?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "DecisionTopic".
- */
-export interface DecisionTopic {
-  topic: string;
-  /**
-   * The area last used with this topic.
-   */
-  area?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

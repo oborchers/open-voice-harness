@@ -1,10 +1,9 @@
 import type { CanvasCommand, CanvasPresent } from '../contracts';
 import { InputError, parseId } from '../contracts';
 import { move, requireShown, resize, swap } from './arrange';
-import { beforeTiling } from './history';
-import { freeNumber, type Item } from './items';
+import { beforeTiling, tiledRow, topicMover } from './history';
+import { freeNumber, type Item, rectOf } from './items';
 import { lower, raise, shownOn } from './layers';
-import { selectedItem } from './log';
 import { openItem } from './open';
 import type { CanvasPorts } from './ports';
 import { fold, group, pin, ungroup, zoom } from './properties';
@@ -33,7 +32,7 @@ export function createItem(ports: CanvasPorts, folder: string, items: Item[], re
   return item;
 }
 
-function place(ports: CanvasPorts, run: Run, target: Item, together: readonly Item[]): void {
+function place(ports: CanvasPorts, run: Run, target: Item): void {
   openItem(
     {
       items: run.items,
@@ -41,18 +40,25 @@ function place(ports: CanvasPorts, run: Run, target: Item, together: readonly It
       kind: kindOf(ports, run.folder)(target.ref),
       beside: optional(run, run.command.beside),
       user: run.author.user,
-      active: selectedItem(ports.db, run.folder),
-      together,
+      fields: run.fields,
     },
     run.screen,
   );
 }
 
+/** Moving, resizing or tiling what waits in its place opens it in the same command. */
+function lift(run: Run, targets: readonly Item[]): void {
+  for (const target of targets) {
+    if (target.state !== 'inbox' || !rectOf(target, 'desk') || target.views.desk!.shelved) continue;
+    target.state = 'canvas';
+    raise(run.items, target);
+  }
+}
+
 function open(ports: CanvasPorts, run: Run): Item | undefined {
   const { ref, item, set } = run.command;
   if (set !== undefined) {
-    const members = membersOf(run, set);
-    for (const member of members) place(ports, run, member, members);
+    for (const member of membersOf(run, set)) place(ports, run, member);
     return;
   }
   if (ref === undefined && item === undefined) throw new InputError('open needs item or ref');
@@ -61,7 +67,7 @@ function open(ports: CanvasPorts, run: Run): Item | undefined {
       ? one(run)
       : (run.items.find((entry) => entry.ref === ref) ??
         createItem(ports, run.folder, run.items, ref));
-  place(ports, run, target, []);
+  place(ports, run, target);
   return target;
 }
 
@@ -89,13 +95,16 @@ function moving(run: Run): Item[] {
 
 function moved(_: CanvasPorts, run: Run): Item | undefined {
   const windows = moving(run);
-  move(run.items, windows, run.command, optional(run, run.command.beside));
-  return run.command.set === undefined ? windows[0] : undefined;
+  const { items, command, fields } = run;
+  move({ items, moved: windows, command, fields }, optional(run, command.beside));
+  lift(run, windows);
+  return command.set === undefined ? windows[0] : undefined;
 }
 
 function resized(_: CanvasPorts, run: Run): Item {
   const target = one(run);
   resize(target, run.command);
+  lift(run, [target]);
   return target;
 }
 
@@ -106,19 +115,30 @@ function layer(_: CanvasPorts, run: Run): Item {
   const { action, over, under } = command;
   const other = requireShown(optional(run, action === 'raise' ? over : under), command);
   if (other === target) throw new InputError(`${action} needs two different items`);
-  (action === 'raise' ? raise : lower)(items, target, other);
+  if (action === 'lower') lower(items, target, other);
+  else raise(items, target, other, !other || run.fields.topic(other) === run.fields.topic(target));
   return target;
 }
 
 function tiled(ports: CanvasPorts, run: Run): Item {
   const target = one(run);
-  tile(run.items, target, run.command, ({ id }) => beforeTiling(ports.db, run.folder, id));
+  const { id, number } = target;
+  const done = tile(run.items, target, run.command, {
+    before: beforeTiling(ports.db, run.folder, id),
+    row: tiledRow(ports.db, run.folder, id),
+  });
+  if (done) lift(run, [target]);
+  else {
+    const by = topicMover(ports.db, run.folder, id);
+    run.conflicts.push({ item: id, ...(number !== null && { number }), property: 'place', by });
+  }
   return target;
 }
 
 function tidied(ports: CanvasPorts, run: Run): void {
-  const defaults = run.command.sizes === 'default' ? kindOf(ports, run.folder) : undefined;
-  tidy({ items: run.items, defaults, active: selectedItem(ports.db, run.folder) });
+  const { items, fields, command } = run;
+  const defaults = command.sizes === 'default' ? kindOf(ports, run.folder) : undefined;
+  tidy({ items, fields, defaults, of: optional(run, command.item) });
 }
 
 type Arranging = Exclude<
@@ -135,7 +155,7 @@ const actions: Record<Arranging, (ports: CanvasPorts, run: Run) => Item | undefi
   raise: layer,
   lower: layer,
   tile: tiled,
-  swap: (_, run) => swap(several(run), run.command),
+  swap: (_, run) => swap(several(run), run.command, run.fields),
   tidy: tidied,
   fold: (_, run) => fold(run),
   unfold: (_, run) => fold(run),

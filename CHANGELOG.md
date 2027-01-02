@@ -6,10 +6,20 @@
 
 - With the canvas preview on, a call knows what waits for you. Ask "what is up", hear the most urgent decision with a recommendation, say yes, and the next one comes. "Only private" stays with one area or topic.
 - The voice answers with an option, your own words, fields, a question back or "later", and marks a sheet as seen. It uses the existing `status` and `answer` tools.
+- A card that is open on a visible page counts as shown, and the voice says that your answer was passed on, not that the thing is done.
 - You can name a decision by its number or subject before the voice has shown it. It then says the question and your answer back, so that you can correct it. An approval is shown or read first.
 - The screen of the call follows along: what the voice talks about comes as the card, and "only private" narrows the stack. Nothing moves while you write. Cards and list rows now name the number, such as "No. 6".
 - An approval whose text is open on a visible screen needs no reading aloud. Otherwise the voice reads it first. A sent answer cannot be taken back.
 - API: new `POST /v1/decisions/{id}/shown` for a screen, `ref` and `reason` on `canvas.present`, and `number` on a decision.
+
+### Every topic has its own places on the canvas
+
+- A place now counts within the topic of an item. Each topic is a field of its own, 96 columns wide, that grows downward; 54 rows are one screen page. Items without a topic share one field. Overlap, `covered_by`, `tidy` and the tiles apply within a topic. See [canvas](docs/canvas.md#topics-and-places).
+- Decisions, series and sheets get a place as soon as they arrive, three beside each other. `move`, `resize` and `tile` open them in the same command. What waits from before gets a place at the next start with the preview on.
+- Nothing goes into the shelf to make room any more, neither on `open` nor on `tidy`.
+- An answered decision holds no place and counts nowhere until it waits again. A change of topic moves only that item, as a step of its own in the log.
+- `undo` and the restore of a tile keep a place from another topic and report a conflict. `swap` across topics is refused with its reason.
+- API: items carry `topic`, `area` and `settled`, `list` returns `topics`, and `tidy` takes `item` to arrange only its topic.
 
 ### Files and sheets beside a question
 

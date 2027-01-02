@@ -16,6 +16,14 @@ function given<T extends object>(value: T): Partial<T> {
   ) as Partial<T>;
 }
 
+/** What the voice names before it takes a yes, so that the state alone is enough for that. */
+function beforeYes({ approval }: Decision['content']) {
+  if (!approval) return;
+  const { action, account, recipients, attachments } = approval;
+  const files = attachments?.map(({ name }) => name);
+  return given({ action, account, recipients, attachments: files });
+}
+
 /** The line of a decision in the state and in lists. */
 export function decisionLineOf({ id, number, content, report, state }: Decision) {
   const { question, area, topic, deadline, recommendation } = content;
@@ -27,6 +35,8 @@ export function decisionLineOf({ id, number, content, report, state }: Decision)
     topic,
     deadline,
     recommendation: clip(recommendation, 300),
+    // Name all of this before you take a yes.
+    approval: beforeYes(content),
     // The sender answered what the user asked back.
     replied: state === 'open' && report ? true : undefined,
   });
@@ -74,6 +84,17 @@ export function unshownOf({ content, answer }: Decision) {
     tell_the_caller:
       'They had not seen this one. Say the question and the stored answer in a few words, so that they can correct it.',
   };
+}
+
+/** An answer reaches the sender; nothing that it allows has happened yet. */
+export function sentOf({ number, id, state }: Decision, kind: 'question' | 'later' | undefined) {
+  const means = {
+    answer:
+      'The answer was passed on to the sender. Nothing is carried out yet: say that it is passed on, not that it is done.',
+    question: 'The question was passed on to the sender.',
+    later: 'It is put off. No answer was passed on.',
+  };
+  return { number, id, state, means: means[kind ?? 'answer'] };
 }
 
 export function sheetLineOf({ id, number, title, area, topic }: Document) {

@@ -55,12 +55,36 @@ canvas {"action": "open", "item": 3, "beside": 1}
 | `group`, `ungroup`               | `items` with `name`; `ungroup` also `name` alone      | Makes or dissolves a named set                         |
 | `shelve`                         | `item`, `items` or `set`; `others` for all the others | Minimizes into the shelf                               |
 | `zoom`                           | `item` with `percent`, `step` or `by_percent`         | Size of the content                                    |
-| `tidy`                           | `sizes`                                               | Arranges everything without a pin, without overlap     |
+| `tidy`                           | `item`, `sizes`                                       | Arranges what has no pin, in one topic or in all       |
 | `undo`, `redo`                   | `by`, `since`                                         | Takes back arrangements and restores them              |
 | `focus`, `enlarge`, `restore`    | `item`, `screen`                                      | Changes how a screen looks; not stored, not undone     |
 | `overview`                       | `show`, `screen`                                      | Shows all windows side by side; not stored, not undone |
 
-The desk screen has 96 columns and 54 rows; a window is at least 12 by 8. With `class: "phone"` only
+### Topics and places
+
+Each topic is a field of its own. `x` and `y` count from its top left corner. One screen page has 96
+columns and 54 rows, and a field grows downward past them; a window is at least 12 by 8 and at most
+one page. The topic comes from the decision, the sheet or the artifact. Spacing and case do not
+count, and items without a topic share one field. `list` names each item's `topic` and `area` and the
+`topics` in the order of their first use. An item without an area of its own takes the one that its
+topic was last used with.
+
+Decisions, series and sheets get a place as soon as they arrive, 32 by 18 cells, so that three fit
+beside each other. They stay in the inbox until someone opens them; `move`, `resize` and `tile` open
+them in the same command. A text of a conversation gets its place when it is opened.
+
+- **Answered.** An answered or finished item is `settled`: it holds no place, counts nowhere and has
+  no `where`. When it waits again it keeps its place, or takes the next gap if that is held by now.
+- **Another topic.** The item takes the first gap there, as a step with the action `topic` in the log.
+  No other item moves.
+- **History.** `undo`, `redo` and `tile` with `restore` never put back a place from another topic. They
+  report it in `conflicts`.
+- **Across topics.** A set moves by the same offset in every topic. `beside` passes over a neighbor of
+  another topic and takes a gap. `swap` is refused. `tile` fills a part of one screen page, counted
+  from the row of the item. `move` goes at most right below the lowest window of the topic.
+  Nothing goes into the shelf to make room.
+
+With `class: "phone"` only
 `list`, `open`, `close`, `pin`, `unpin`, `zoom`, `focus`, `enlarge`, `restore`, `undo` and `redo`
 work. `undo` never touches the answer to a question.
 
@@ -376,6 +400,10 @@ it is off, their texts and fields are the ones without the preview.
   `content_json` and the user's words in `text`. `kind: "question"` asks the sender back, `later`
   puts it off. The result shows the next one. A sheet is marked as seen. Nothing takes a sent answer
   back by voice.
+- **Shown.** A card that a browser reports on a visible page counts as shown, whether or not the
+  voice used a tool. Cards and state have the same order.
+- **Passed on.** The result of `answer` says that the answer reached the sender and that nothing is
+  carried out yet.
 - **What counts.** A decision can be answered by its number or subject before the call has shown it.
   The result then names the question and the stored answer for the voice to say back, and the answer
   can be changed. An approval counts only after it was shown or read. A question that changed since
@@ -383,7 +411,7 @@ it is off, their texts and fields are the ones without the preview.
 - **Screen.** A screen follows `canvas.present` with `action: "focus"`, `screen: "call"`, `ref` and
   `reason: "discussed"`; `only` names the area or topic that the call stays with. The browser that
   holds the call shows it as the card, also when a conversation was in view, and moves nothing while
-  the user writes. It reports what it shows with `POST /v1/decisions/{id}/shown`
+  the user writes. It reports the card it shows, of any decision, with `POST /v1/decisions/{id}/shown`
   (`{"revision": 1, "visible": true}`, only the user). An answer by voice to an approval that is open
   on a visible page is stored as `shown_by: screen`, any other as `read_aloud`.
 

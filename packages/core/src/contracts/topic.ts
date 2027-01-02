@@ -10,3 +10,25 @@ export function normalizeTopic(topic: string): string {
 export function topicKey(topic: string): string {
   return normalizeTopic(topic).toLowerCase();
 }
+
+interface Named {
+  topic?: string | null | undefined;
+  area?: string | null | undefined;
+}
+
+/**
+ * The topics of things by their key, in the order of their first use, each with the area that it
+ * was last used with. The things come oldest first.
+ */
+export function topicsInUse(
+  things: Iterable<Named>,
+): Map<string, { topic: string; area?: string }> {
+  const topics = new Map<string, { topic: string; area?: string }>();
+  for (const { topic, area } of things) {
+    if (!topic) continue;
+    const key = topicKey(topic);
+    const known = topics.get(key) ?? { topic };
+    topics.set(key, area ? { ...known, area } : known);
+  }
+  return topics;
+}

@@ -1,4 +1,4 @@
-import { topicKey, type Decision, type Document as Sheet } from '@ovh/core/contracts';
+import { topicKey, topicsInUse, type Decision, type Document as Sheet } from '@ovh/core/contracts';
 import { needsAnswer } from './model';
 
 /** A part of the open questions: one area, or one topic with or without an area. */
@@ -69,11 +69,9 @@ const oldestFirst = (all: Thing[]) =>
 
 /** Where a thing belongs. Without an area it takes the one that its topic was last used with. */
 export function placing(all: Thing[]) {
-  const areas = new Map<string, string>();
-  for (const { area, topic } of oldestFirst(all))
-    if (area && topic) areas.set(topicKey(topic), area);
+  const topics = topicsInUse(oldestFirst(all));
   return ({ area, topic = '' }: Thing): Placed => ({
-    area: area ?? (topic ? areas.get(topicKey(topic)) : undefined),
+    area: area ?? (topic ? topics.get(topicKey(topic))?.area : undefined),
     topic,
   });
 }

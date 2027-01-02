@@ -1,5 +1,6 @@
-import type { CanvasClass, CanvasCommand, CanvasItemRef } from '../contracts';
+import type { CanvasClass, CanvasCommand, CanvasConflict, CanvasItemRef } from '../contracts';
 import { InputError } from '../contracts';
+import type { Fields } from './fields';
 import type { Item } from './items';
 import type { Author } from './log';
 
@@ -12,6 +13,9 @@ export interface Run {
   now: string;
   items: Item[];
   before: Map<string, Item>;
+  fields: Fields;
+  /** What the command left as it is, and why. */
+  conflicts: CanvasConflict[];
 }
 
 export const label = ({ number, ref }: Item) => (number === null ? ref : `Item ${number}`);

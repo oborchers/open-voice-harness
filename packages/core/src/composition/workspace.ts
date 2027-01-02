@@ -14,7 +14,7 @@ import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
 import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
-import { canvasSubject, decisionLine } from './canvas-subjects';
+import { canvasSubject, decisionLine, folderTopics } from './canvas-subjects';
 import { Desk } from './desk';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
@@ -52,6 +52,7 @@ export class Workspace {
       mutate: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
       announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
       subject: (folder, ref) => canvasSubject(db, folder, ref),
+      topics: (folder) => folderTopics(db, folder),
       callSince: (folder) => this.callSince(folder),
     });
     this.decisions = new Decisions({
@@ -78,6 +79,7 @@ export class Workspace {
       published: (sheet, replaced) =>
         documentPublished(this.inbox(), sheet, replaced, this.canvasOn()),
       release: (folder, ref) => this.canvas.release(folder, ref),
+      revised: (folder, sender, id) => this.canvas.follow(folder, sender, id),
       named: (folder, principal, id) => namedByDecision(db, folder, principal, id),
       decision: (folder, ref) => decisionLine(db, folder, ref),
       topics: (folder, name) => this.decisions.topics(folder, name),
