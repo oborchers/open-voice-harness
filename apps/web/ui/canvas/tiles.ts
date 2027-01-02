@@ -5,7 +5,7 @@ import {
   type Document as Sheet,
 } from '@ovh/core/contracts';
 import type { Lying } from './fields';
-import { letter, needsAnswer, overdue, stamp, type Lists, type Row } from './model';
+import { letter, needsAnswer, overdue, stamp, type Lists } from './model';
 import type { Placed } from './scope';
 
 /** One thing as it shows from afar: where it lies and what its tile says. */
@@ -17,8 +17,8 @@ export interface Tile extends Lying {
   number?: number | undefined;
   title: string;
   note: string | undefined;
-  /** Filled tiles wait for the user; the others only lie there. */
-  waiting: boolean;
+  /** How many of its questions wait for the user. A tile with none only lies there. */
+  waiting: number;
   late?: boolean | undefined;
 }
 
@@ -70,7 +70,18 @@ function placed(item: ReturnType<ItemOf>) {
   return { item: item?.number, place };
 }
 
-function rowTile({ members }: Row, item: ItemOf, { placeOf, now }: Source): Tile {
+/**
+ * The listed questions by their tile. An edition of a series is one tile, also when its members
+ * stand in different lists.
+ */
+function byTile({ toDecide, asked, later }: Lists): Decision[][] {
+  const groups = new Map<string, Decision[]>();
+  for (const { members } of [...toDecide, ...asked, ...later])
+    for (const one of members) groups.set(tileId(one), [...(groups.get(tileId(one)) ?? []), one]);
+  return [...groups.values()];
+}
+
+function questionTile(members: Decision[], item: ItemOf, { placeOf, now }: Source): Tile {
   const first = members.find((one) => needsAnswer(one, now)) ?? members[0]!;
   const ref = tileId(first);
   const found = item(ref);
@@ -84,7 +95,7 @@ function rowTile({ members }: Row, item: ItemOf, { placeOf, now }: Source): Tile
     number: found?.number ?? first.number,
     title: titleOf(first, members.length),
     note: noteOf(first, now),
-    waiting: members.some((one) => needsAnswer(one, now)),
+    waiting: members.filter((one) => needsAnswer(one, now)).length,
     late: overdue(first, now),
   };
 }
@@ -101,7 +112,7 @@ function sheetTile(sheet: Sheet, item: ItemOf, { placeOf }: Source): Tile {
     number: found?.number,
     title: sheet.title,
     note: 'To read',
-    waiting: true,
+    waiting: 1,
   };
 }
 
@@ -117,11 +128,14 @@ export function tilesOf(source: Source): Tile[] {
   const { lists, sheets, canvas } = source;
   const items = new Map(canvas?.items.map((one) => [one.ref, one]));
   const item: ItemOf = (ref) => items.get(ref);
-  const rows = lists ? [...lists.toDecide, ...lists.asked, ...lists.later] : [];
+  const questions = (lists ? byTile(lists) : []).map((members) => ({
+    tile: questionTile(members, item, source),
+    at: members.map(({ created_at }) => created_at).sort()[0]!,
+  }));
   const tiles = [
-    ...rows.map((row) => ({ row: rowTile(row, item, source), at: row.members[0]!.created_at })),
-    ...sheets.map((sheet) => ({ row: sheetTile(sheet, item, source), at: sheet.created_at })),
+    ...questions,
+    ...sheets.map((sheet) => ({ tile: sheetTile(sheet, item, source), at: sheet.created_at })),
   ];
   tiles.sort((a, b) => a.at.localeCompare(b.at));
-  return tiles.map(({ row }) => row).sort(byTopic(canvas));
+  return tiles.map(({ tile }) => tile).sort(byTopic(canvas));
 }

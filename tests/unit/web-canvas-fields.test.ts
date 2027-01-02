@@ -15,6 +15,9 @@ import {
   type Rect,
   type Shape,
 } from '../../apps/web/ui/canvas/fields';
+import { lists } from '../../apps/web/ui/canvas/model';
+import { tilesOf } from '../../apps/web/ui/canvas/tiles';
+import { decision, decisionId } from './web-canvas-fixtures';
 
 const thing = (id: string, area: string | undefined, topic: string, slot?: number): Lying => ({
   id,
@@ -167,4 +170,26 @@ test('the card lies in its tile from every far camera, also half way through a r
     expect(layer.x + layer.k * point.x).toBeCloseTo(camera.x + camera.k * world.x);
     expect(layer.y + layer.k * point.y).toBeCloseTo(camera.y + camera.k * world.y);
   }
+});
+
+test('an edition of a series is one tile, whatever each of its questions waits for', () => {
+  const series = { key: 'site', edition: '1', title: 'Start page' };
+  const all = [
+    decision(1, { series }, { state: 'clarifying' }),
+    decision(2, { series }),
+    decision(3, { series }),
+    decision(4),
+  ];
+  const now = Date.parse('2027-01-02T08:00:00.000Z');
+  const tiles = tilesOf({
+    lists: lists(all, now),
+    sheets: [],
+    canvas: undefined,
+    placeOf: () => undefined,
+    now,
+  });
+  expect(tiles.map(({ id, open, waiting }) => [id, open, waiting])).toEqual([
+    ['site#1', decisionId(2), 2],
+    [decisionId(4), decisionId(4), 1],
+  ]);
 });

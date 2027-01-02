@@ -45,7 +45,7 @@ const line = 1.3;
 const linesIn = (height: number, { k }: Camera, text: number) =>
   Math.max(1, Math.floor((height * k - 14) / (text * line)));
 
-const waiting = (tiles: Tile[]) => tiles.filter((tile) => tile.waiting).length;
+const waiting = (tiles: Tile[]) => tiles.reduce((sum, tile) => sum + tile.waiting, 0);
 
 const heading = (name: string, count: number) => (count ? `${name} · ${count}` : name);
 

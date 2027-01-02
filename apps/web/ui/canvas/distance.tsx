@@ -49,7 +49,7 @@ export function WorkThrough({
   const part = partOf(far.look, far.layout);
   const name = part ? scopeName(part) : undefined;
   const inside = tiles.filter((tile) => !part || inScope(tile, part));
-  const count = part ? inside.filter((tile) => tile.waiting).length : stack.total;
+  const count = part ? inside.reduce((sum, tile) => sum + tile.waiting, 0) : stack.total;
   if (!count)
     return (
       <p className="truncate px-2 text-sm text-muted">

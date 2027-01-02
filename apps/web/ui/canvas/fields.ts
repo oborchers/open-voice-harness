@@ -27,7 +27,7 @@ export interface Lying {
 export const tile = { w: 240, h: 112 };
 const space = { tile: 12, head: 40, lane: 20, pad: 20, areaHead: 48, area: 40 };
 /** The pitch of one slot in a lane. */
-export const pitch = tile.h + space.tile;
+const pitch = tile.h + space.tile;
 
 /** The core gives three places beside each other on one screen page and three below. */
 const cells = { w: 32, h: 18, across: 3 };

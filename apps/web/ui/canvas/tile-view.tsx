@@ -18,7 +18,7 @@ export interface TileViewProps {
 }
 
 const label = ({ number, title, topic, waiting }: Tile, solo: boolean) =>
-  [number && `No. ${number}`, solo && topic, title, waiting && 'waits for you']
+  [number && `No. ${number}`, solo && topic, title, waiting > 0 && 'waits for you']
     .filter(Boolean)
     .join(', ');
 
@@ -48,8 +48,8 @@ function useTileDrag(drop: TileViewProps['drop']) {
       dragged.current = false;
       if (drop) press(event);
     },
-    /** The click that ends a drag opens nothing. */
-    clicked: () => !dragged.current,
+    /** The click that ends a drag opens nothing. A key, which has no pointer, always does. */
+    clicked: ({ detail }: { detail: number }) => detail === 0 || !dragged.current,
   };
 }
 
@@ -71,12 +71,12 @@ export function TileView({ tile, rect, solo, lines, dim, drop, open }: TileViewP
       type="button"
       className={cn('field-tile', dy !== undefined && 'z-10 shadow-lg')}
       data-tile={tile.id}
-      data-waiting={tile.waiting || undefined}
+      data-waiting={tile.waiting > 0 || undefined}
       data-dim={dim || undefined}
       style={style}
       aria-label={label(tile, solo)}
       onPointerDown={onPointerDown}
-      onClick={() => clicked() && open()}
+      onClick={(event) => clicked(event) && open()}
     >
       {solo && <span className="field-topic">{tile.topic}</span>}
       <span className={cn('field-title', solo && 'field-under')}>
