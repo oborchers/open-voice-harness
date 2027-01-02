@@ -145,8 +145,11 @@ export async function askUrgent(url: string): Promise<void> {
   });
 }
 
+const prose =
+  'Should the garden fence along the north side be replaced this spring with larch boards, given that three posts are rotten and whether the neighbours, the caretaker and the two other households on the ground floor should be told about it before the first delivery arrives at the gate, and who of us stays at home to take the boards in';
+
 /** One invented question for each of the three sizes, the longest of 330 characters. */
-export const sized = [60, 150, 330].map((length) => `${'word '.repeat(70).slice(0, length - 1)}?`);
+export const sized = [60, 150, 330].map((length) => `${prose.slice(0, length - 1)}?`);
 
 export async function askSized(url: string): Promise<void> {
   for (const [at, question] of sized.entries()) {

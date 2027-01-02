@@ -380,6 +380,7 @@ test('a longer question is set smaller and 330 characters take four lines at mos
           }),
         );
         if (question !== sized.at(-1)) await key(page, 'Next').click();
+        else await shot(page, '2560-longest');
       }
       expect(set[0]!.size).toBeGreaterThan(set[1]!.size);
       expect(set[1]!.size).toBeGreaterThan(set[2]!.size);
