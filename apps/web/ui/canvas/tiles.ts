@@ -1,6 +1,7 @@
 import {
   topicKey,
   type CanvasResult,
+  type CanvasSent,
   type Decision,
   type Document as Sheet,
 } from '@ovh/core/contracts';
@@ -23,8 +24,13 @@ export interface Tile extends Lying {
   /** The item of the canvas, which a drag moves. Absent until the canvas listed it. */
   item?: number | undefined;
   number?: number | undefined;
-  /** A question waits for an answer, a sheet to be read; a text of a conversation only lies there. */
-  kind: 'question' | 'sheet' | 'text';
+  /**
+   * A question waits for an answer, a sheet to be read; a text of a conversation and a dropped
+   * file only lie there.
+   */
+  kind: 'question' | 'sheet' | 'text' | 'file';
+  /** What became of the last order that names it. */
+  sent?: CanvasSent | undefined;
   title: string;
   /** Who brought it. */
   sender?: string | undefined;
@@ -102,7 +108,7 @@ type ItemOf = (ref: string) => CanvasResult['items'][number] | undefined;
 function placed(item: ReturnType<ItemOf>) {
   const view = item?.views.find((one) => one.class === 'desk');
   const place = view?.x === undefined || view.shelved ? undefined : { x: view.x, y: view.y! };
-  return { item: item?.number, place };
+  return { item: item?.number, place, sent: item?.sent };
 }
 
 /**
@@ -208,6 +214,27 @@ function textTiles(canvas: CanvasResult | undefined, shown: ReadonlySet<string>)
   return tiles;
 }
 
+/** The files that the user dropped or a sender laid there, unless a question or sheet shows them. */
+function fileTiles(canvas: CanvasResult | undefined, shown: ReadonlySet<string>): Tile[] {
+  return (canvas?.items ?? [])
+    .filter((one) => one.kind === 'file' && one.on_canvas && !shown.has(one.ref))
+    .map((one): Tile => ({
+      id: one.ref,
+      open: one.ref,
+      area: one.area,
+      topic: one.topic ?? '',
+      ...placed(one),
+      number: one.number,
+      kind: 'file',
+      title: one.title,
+      sender: one.sender,
+      note: undefined,
+      basis: { refs: [one.ref] },
+      tall: tallness({ shown: 1 }),
+      waiting: 0,
+    }));
+}
+
 /** The topics of the canvas in the order of their first use, which the fields follow. */
 function byTopic(canvas: CanvasResult | undefined) {
   const order = new Map(canvas?.topics?.map(({ topic }, at) => [topicKey(topic), at]));
@@ -230,5 +257,6 @@ export function tilesOf(source: Source): Tile[] {
   ];
   tiles.sort((a, b) => a.at.localeCompare(b.at));
   const shown = new Set(tiles.flatMap(({ tile }) => tile.basis.refs));
-  return [...tiles.map(({ tile }) => tile), ...textTiles(canvas, shown)].sort(byTopic(canvas));
+  const lying = [...textTiles(canvas, shown), ...fileTiles(canvas, shown)];
+  return [...tiles.map(({ tile }) => tile), ...lying].sort(byTopic(canvas));
 }

@@ -4,6 +4,8 @@ import type { Ports } from '../hooks';
 import type { Rect } from './fields';
 import { questionParts } from './model';
 import { Still, TextStill } from './preview';
+import { SendMenu } from './send-menu';
+import { sentLine, type Handing } from './use-handing';
 import type { Tile } from './tiles';
 import { useDrag } from './use-drag';
 
@@ -20,10 +22,11 @@ export interface WindowViewProps {
   /** Called when the window was dragged and let go this far away. Absent where it has no other. */
   drop: ((dx: number, dy: number) => void) | undefined;
   open: () => void;
+  handing: Handing;
 }
 
-const label = ({ number, title, topic, waiting }: Tile) =>
-  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you']
+const label = ({ number, title, topic, waiting, sent }: Tile) =>
+  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you', sent && sentLine(sent)]
     .filter(Boolean)
     .join(', ');
 
@@ -157,10 +160,10 @@ function Basis({ ports, tile }: Pick<WindowViewProps, 'ports' | 'tile'>) {
  * press anywhere opens its card.
  */
 export function WindowView(props: WindowViewProps) {
-  const { ports, tile, rect, signed, zoom, gone, drop, open } = props;
+  const { ports, tile, rect, signed, zoom, gone, drop, open, handing } = props;
   const { moved, onPointerDown, clicked } = useWindowDrag(drop);
   const { x, y, w: width, h: height } = rect;
-  return (
+  const window = (
     <div
       className={cn('win', moved && 'win-held')}
       data-window={tile.kind}
@@ -175,6 +178,7 @@ export function WindowView(props: WindowViewProps) {
           {tile.kind === 'question' && <Words tile={tile} />}
           <Basis ports={ports} tile={tile} />
         </div>
+        {tile.sent && <p className="win-sent">{sentLine(tile.sent)}</p>}
       </div>
       <button
         type="button"
@@ -185,5 +189,10 @@ export function WindowView(props: WindowViewProps) {
         onClick={(event) => clicked(event) && open()}
       />
     </div>
+  );
+  return (
+    <SendMenu thing={handing.thing(tile.id)} handing={handing}>
+      {window}
+    </SendMenu>
   );
 }

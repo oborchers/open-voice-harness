@@ -154,6 +154,8 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
     sheet,
     /** A text of a conversation that lies on the canvas, opened to be read. */
     artifact: ofKind(chosen, 'art_'),
+    /** A dropped or pasted file that lies on the canvas, opened to be looked at. */
+    file: ofKind(chosen, 'upl_'),
     asked: !!chosen?.asked,
     parts,
     scope,

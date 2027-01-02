@@ -10,6 +10,8 @@ import { referenced } from './model';
 import { ReadingCard } from './reading-card';
 import { useSettled } from './refs';
 import { DocumentRows, SheetCard } from './documents';
+import { FileCard } from './file-card';
+import type { Handing } from './use-handing';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { BenchContext, card, type Bench } from './parts';
@@ -26,6 +28,7 @@ interface StageProps {
   stack: Stack;
   narrow: boolean;
   inCall: boolean;
+  handing: Handing;
   /** The user looks from afar, where no card shows anything. */
   away?: boolean;
 }
@@ -83,11 +86,21 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
 }
 
 /** What the middle of the canvas holds: one card, the full list or that nothing is left. */
-function Middle({ ports, answers, stack, narrow, inCall, away }: StageProps) {
+function Middle(props: StageProps) {
+  const { ports, answers, stack, narrow, inCall, away } = props;
   const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
   const showAll = () => stack.list(true);
-  const { artifact } = stack;
+  const { artifact, file } = stack;
   if (listed) return <FullList stack={stack} narrow={narrow} />;
+  if (file)
+    return (
+      <FileCard
+        key={file}
+        {...{ ports, narrow, handing: props.handing }}
+        id={file}
+        back={() => stack.choose(undefined)}
+      />
+    );
   if (artifact)
     return (
       <ReadingCard
@@ -146,8 +159,8 @@ function Middle({ ports, answers, stack, narrow, inCall, away }: StageProps) {
 
 /** The workbench of the shown question. It is there also while the question is a card. */
 function useShownBench({ ports, answers, stack }: StageProps): Bench {
-  const { decision, sheet, artifact, listed } = stack;
-  if (!decision || sheet || artifact || listed) return card;
+  const { decision, sheet, artifact, file, listed } = stack;
+  if (!decision || sheet || artifact || file || listed) return card;
   const { id } = decision;
   return {
     on: answers.bench.on(id),
@@ -182,7 +195,7 @@ interface Large extends StageProps, Placing {
 
 /** The middle of the canvas. A large screen places it and keeps the counter with it. */
 export function Stage({ counter, far, field, ...props }: Large) {
-  const { decision, sheet, artifact, listed } = props.stack;
+  const { decision, sheet, artifact, file, listed } = props.stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
   const bench = useShownBench(props);
@@ -198,7 +211,7 @@ export function Stage({ counter, far, field, ...props }: Large) {
         <CardLayer far={far}>
           <Frame
             counter={counter}
-            place={listed ? '' : `${artifact ?? shown?.id ?? 'none'} ${settled}`}
+            place={listed ? '' : `${file ?? artifact ?? shown?.id ?? 'none'} ${settled}`}
           >
             <World distance={bench.on ? 'bench' : 'card'}>
               <Middle {...props} away={!!far.look} />

@@ -795,6 +795,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
     basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),
     canvasItems: () => run('canvas', () => structuredClone({ seq: 0, items: value.canvasItems })),
+    dropFile: () => Promise.resolve({ seq: 0, items: [] }),
     canvasCommand: (command) =>
       run(`canvas ${command.action}`, () => {
         value.commands.push(command);

@@ -3,6 +3,7 @@ import type { Ports } from '../hooks';
 import { Ride } from './ride';
 import type { Tile } from './tiles';
 import { showable, type Far } from './use-far';
+import type { Handing } from './use-handing';
 import { WindowView } from './window-view';
 
 export interface FieldProps {
@@ -14,6 +15,7 @@ export interface FieldProps {
   open: (id: string) => void;
   /** Lets two things of one topic trade their places. */
   swap: (tile: Tile, there: Tile) => void;
+  handing: Handing;
 }
 
 const waiting = (tiles: readonly Tile[]) => tiles.reduce((sum, tile) => sum + tile.waiting, 0);
@@ -66,6 +68,7 @@ function Windows(props: FieldProps) {
         gone={!placed}
         drop={placed ? dropIn(props, layout, lane, tile) : undefined}
         open={() => props.open(tile.open)}
+        handing={props.handing}
       />
     );
   });
