@@ -68,7 +68,8 @@ function WideCard({ label, head, reason, keys, basis, long }: Parts & { label: s
           </div>
         )}
       </div>
-      {on && extras}
+      {/* Hidden on the card and not removed, so that a page among them is not loaded anew. */}
+      {extras && <div className={on ? 'contents' : 'hidden'}>{extras}</div>}
     </section>
   );
 }

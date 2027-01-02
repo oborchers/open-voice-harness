@@ -127,14 +127,15 @@ function Middle({ ports, answers, stack, narrow, inCall }: StageProps) {
   return <Done stack={stack} />;
 }
 
-/** The workbench of the shown question, if one is shown and it was taken apart. */
+/** The workbench of the shown question. It is there also while the question is a card. */
 function useShownBench({ ports, answers, stack }: StageProps): Bench {
   const { decision, sheet, listed } = stack;
-  if (!decision || sheet || listed || !answers.bench.on(decision.id)) return card;
-  const { id, content } = decision;
+  if (!decision || sheet || listed) return card;
+  const { id } = decision;
   return {
-    on: true,
-    removable: content.form !== 'approval',
+    on: answers.bench.on(id),
+    // The card says this for the version that it shows.
+    removable: false,
     layout: answers.bench.layout(id),
     change: (next) => answers.bench.change(id, next),
     extras: <LaidBeside ports={ports} decision={decision} />,

@@ -146,8 +146,7 @@ async function arrange(page: Page) {
   await key(page, 'Add Notes on the start page').click();
   await page.getByText('The photo of the shop window arrives on Friday.').waitFor();
   same(await places(page), before);
-  await key(page, 'Put away Notes on the start page').click();
-  await key(page, 'Add Notes on the start page').waitFor();
+  await page.frameLocator('iframe[title="layout.html"]').locator('h1').waitFor();
 }
 
 for (const engine of [chromium, webkit])
@@ -168,7 +167,8 @@ for (const engine of [chromium, webkit])
         same([await placeOf(page, draftA)], [moved]);
 
         const loads = await page.evaluate(() => (window as unknown as { loads: object }).loads);
-        expect(loads).toEqual({ 'draft-a.html': 1, 'draft-b.html': 1 });
+        // Also the page of the sheet that was added, which the card does not show.
+        expect(loads).toEqual({ 'draft-a.html': 1, 'draft-b.html': 1, 'layout.html': 1 });
         expect(await page.getByLabel('Your words').inputValue()).toBe(
           'Take B, but with the headline of A',
         );
@@ -185,7 +185,7 @@ for (const engine of [chromium, webkit])
     });
   }, 60_000);
 
-test('on a phone there is no workbench, and the card looks as before', async () => {
+test('on a phone there is no workbench', async () => {
   await withDrafts(async (url) => {
     const browser = await chromium.launch();
     try {

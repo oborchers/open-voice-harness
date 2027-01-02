@@ -136,7 +136,8 @@ const resized: Change = (from, dx, dy) => ({
 function PutAway() {
   const bench = useBench();
   const { id, name, fixed } = useContext(PieceContext);
-  if (fixed || !bench.removable) return null;
+  // A sheet that was laid beside an approval is none of what it covers.
+  if (fixed || !(bench.removable || bench.layout.added.includes(id))) return null;
   return (
     <Button
       variant="ghost"
@@ -224,7 +225,8 @@ function useNewcomer(id: string) {
  */
 export function Piece(props: PieceProps) {
   const { id, name, headed, padded = !headed, fixed = false, className, children } = props;
-  const { on, layout } = useBench();
+  const { on, layout, removable } = useBench();
+  const away = on && removable && layout.away.some((part) => part.id === id);
   const facts = useMemo(() => ({ id, name, fixed }), [id, name, fixed]);
   useNewcomer(id);
   const style = on ? styleOf(layout, id, fixed) : undefined;
@@ -233,7 +235,7 @@ export function Piece(props: PieceProps) {
       <div
         data-part={id}
         data-pinned={style ? '' : undefined}
-        hidden={on && layout.away.some((part) => part.id === id)}
+        hidden={away}
         className={cn(on ? 'bench-piece' : (className ?? 'min-w-0'))}
         style={style}
       >

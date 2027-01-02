@@ -186,10 +186,12 @@ const draft = (title: string, colour: string) =>
 export async function askDrafts(url: string): Promise<void> {
   const first = await upload(url, 'draft-a.html', draft('Draft A', '#f4ead2'));
   const second = await upload(url, 'draft-b.html', draft('Draft B', '#dbe7f3'));
+  const layout = await upload(url, 'layout.html', draft('Layout', '#e6f0e0'));
   await call(url, '/v1/documents', 'POST', {
     series: 'notes',
     title: 'Notes on the start page',
     text: 'The photo of the shop window arrives on Friday.',
+    refs: [layout],
     topic: 'Start page',
     sender: 'website-agent',
   });

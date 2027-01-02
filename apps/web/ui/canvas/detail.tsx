@@ -9,7 +9,7 @@ import { Basis, hasBasis, Head, Reason } from './card';
 import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { inSeries, laterTimes, neighbours, questionSize, referenced } from './model';
-import { useBench, type Bench } from './parts';
+import { BenchContext, useBench, type Bench } from './parts';
 import { useUnshown } from './refs';
 import { useShownReport } from './use-presented';
 import { sameScope, scopeName, type Scope } from './scope';
@@ -258,5 +258,11 @@ export function Detail(props: DetailProps) {
   ) : null;
   const keys = <Keys {...acting} />;
   const long = questionSize(shown.content.question) === 'long';
-  return <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />;
+  // What may be put away follows the version on the card: an approval stays whole.
+  const removable = shown.content.form !== 'approval';
+  return (
+    <BenchContext.Provider value={{ ...bench, removable }}>
+      <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />
+    </BenchContext.Provider>
+  );
 }

@@ -237,6 +237,28 @@ test('an approval keeps all that it covers, and stays reported as shown', async 
   expect(value.log).not.toContain(`shown ${decisionId(3)} 1 false`);
 });
 
+test('what was put away is back once the question has become an approval', async () => {
+  const value = app();
+  await render(value);
+  await click('Workbench');
+  await click('Put away Facts');
+  const approval = { action: 'send this mail', text: 'Come by.' };
+  const content = { ...full().content, form: 'approval' as const, approval };
+  value.decisions = [{ ...full(), revision: 2, content }, decision(2)];
+  await run(() => {
+    const event = { type: 'decision.changed', seq: 5, folder: '/work/inventory' };
+    value.events().event(event as unknown as FolderEvent);
+  });
+  // The card still shows the choice, so the part stays away until the new version is asked for.
+  expect(part('facts').hidden).toBe(true);
+  await click('Show the new version');
+  expect(part('facts').hidden).toBe(false);
+  expect(buttons().filter((one) => label(one).startsWith('Put away'))).toEqual([]);
+  // A sheet laid beside it is not covered by the approval and can leave again.
+  await click('Add Notes on the page');
+  expect(has('Put away Notes on the page')).toBe(true);
+});
+
 test('what a call talks about waits while a part is in the hand', async () => {
   const value = app();
   await render(value);
