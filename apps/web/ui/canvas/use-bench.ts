@@ -137,6 +137,7 @@ export function useBench(ports: Ports, enabled: boolean) {
 
   /** Shows a window where it was let go while the server takes the command. */
   const apply = async (window: BenchWindow, rect: Rect, command: Command) => {
+    setDone(undefined);
     hold(window.key, rect);
     await send(command);
     release(window.key, rect);
@@ -159,9 +160,10 @@ export function useBench(ports: Ports, enabled: boolean) {
     resize: (window: BenchWindow, rect: Rect) =>
       apply(window, rect, { action: 'resize', ...target(window), w: rect.w, h: rect.h }),
     done,
-    tile: (window: BenchWindow, rect: Rect, named: Zone) => {
+    tile: async (window: BenchWindow, rect: Rect, named: Zone) => {
+      const through = apply(window, rect, { action: 'tile', ...target(window), zone: named });
       setDone(`${window.title} fills part of the surface.`);
-      return apply(window, rect, { action: 'tile', ...target(window), zone: named });
+      await through;
     },
     restore: (window: BenchWindow) =>
       void send({ action: 'tile', ...target(window), restore: true }),
@@ -179,6 +181,7 @@ export function useBench(ports: Ports, enabled: boolean) {
     bringBack: ({ item, part }: Away) => void send({ action: 'open', item, part }),
     /** Lays something there, with `at` where it was let go. */
     async lay(ref: string, at?: Point) {
+      setDone(undefined);
       setLaying(ref);
       await send({ action: 'open', ref, ...at });
       setLaying(undefined);

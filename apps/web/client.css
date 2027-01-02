@@ -1038,10 +1038,18 @@
 .bench-zone {
   position: absolute;
   z-index: 10000;
-  border: 2px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  border: 2px solid var(--muted);
   border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
   pointer-events: none;
+}
+/* A tint of the ink over what lies below. The CSS build gives a mixed colour a solid fallback. */
+.bench-zone::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  content: '';
+  opacity: 0.09;
 }
 .bench-zone[data-preview] {
   border-style: dashed;
