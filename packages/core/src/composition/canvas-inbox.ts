@@ -1,6 +1,6 @@
 import type { Artifact, DatabasePort, DecisionState } from '../contracts';
 import type { Canvas, PublishedSheet } from '../canvas';
-import type { DecisionRow } from '../decision';
+import { refOf, type DecisionRow } from '../decision';
 import { waits } from './canvas-subjects';
 
 interface Inbox {
@@ -61,12 +61,6 @@ export function documentPublished(
 
 /** A decision in one of these states asks for nothing any more. */
 const finished: readonly DecisionState[] = ['done', 'failed', 'closed'];
-
-/** The decisions of one edition of a series are one item. */
-const refOf = ({ id, value }: DecisionRow): string => {
-  const { series } = value.content;
-  return series ? `${series.key}#${series.edition}` : id;
-};
 
 /**
  * Whether the decision newly wants the user: it is new, asks another question, is open again or

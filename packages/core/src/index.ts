@@ -8,6 +8,7 @@ export {
   type Reader,
 } from './decision';
 export { canvasEvents, DocumentMissing, type Documents } from './canvas';
+export type { Desk } from './composition/desk';
 export type { EventScope } from './store';
 export type { FileKind, PlaceProblem, Spot } from './artifact';
 export { findSpot } from './artifact';
@@ -44,6 +45,7 @@ export {
   parseDecisionPut,
   parseDecisionAnswer,
   parseDecisionReport,
+  parseDecisionShown,
   parseDecisionRead,
   parseDocumentPut,
   parseDocumentFinish,

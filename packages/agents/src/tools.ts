@@ -3,6 +3,7 @@ import type {
   JsonValue,
   AgentWorkingFolder,
   AnswerInput,
+  PreviewAnswerInput,
   TaskText,
   RequestAnswer,
   PendingInput,
@@ -17,7 +18,8 @@ import type {
   ToolRegistration,
 } from '@ovh/core/contracts';
 import { object, text } from './rpc';
-import { agentDefinitions } from './generated/tools';
+import { agentDefinitions, previewDefinitions } from './generated/tools';
+import { deskAnswer, deskStatus, withPreview, type DeskPort } from './desk';
 import { answer } from './answer';
 import { configuredAgent, offeringAgents } from './agent-choice';
 import { artifactTool, type ArtifactToolPorts } from './artifact';
@@ -92,6 +94,9 @@ interface AgentToolPorts {
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
   artifacts?: ArtifactToolPorts;
+  desk?: DeskPort;
+  /** Names a call that carries no ID of its own. */
+  requestId?: () => string;
   /** Word search in earlier conversations and shown texts. */
   recall?: (input: RecallInput) => JsonValue;
   /** `spoken` marks a request of the voice model, whose hang-up waits for its last words. */
@@ -149,8 +154,15 @@ function agentHandlers(ports: AgentToolPorts): {
       }));
     },
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
-    answer: (args, context) => answer(ports, args as unknown as AnswerInput, context),
-    status: (args, context) => status(ports, args, context),
+    answer: async (args, context) =>
+      deskAnswer(
+        ports.desk,
+        args as unknown as PreviewAnswerInput,
+        () => context?.invocationId ?? ports.requestId!(),
+        context,
+      ) ?? answer(ports, args as unknown as AnswerInput, context),
+    status: async (args, context) =>
+      deskStatus(ports.desk, args, context) ?? status(ports, args, context),
     message_defer: (args) =>
       Promise.resolve(
         ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),
@@ -173,9 +185,11 @@ export function registerAgentTools(ports: AgentToolPorts): void {
     artifacts: Boolean(ports.artifacts),
     calls: Boolean(ports.controlCall),
     recall: Boolean(ports.recall),
-  }))
+  })) {
+    const offered = offeringAgents(definition, ports.agents);
+    const preview = ports.desk && previewDefinitions[definition.name];
     ports.registry.register(
-      offeringAgents(definition, ports.agents),
+      preview ? withPreview(offered, preview, () => ports.desk!.enabled()) : offered,
       (input, _signal, context) => {
         const args = object(input);
         if (
@@ -186,8 +200,10 @@ export function registerAgentTools(ports: AgentToolPorts): void {
           throw new InputError('Working folder selection requires the user conversation');
         return handlers[definition.name]!(args, context);
       },
-      definition.parameters,
+      // With the preview's fields accepted at all times: the switch can change during a call.
+      (preview ?? definition).parameters,
     );
+  }
 }
 function attachmentIds(value: JsonValue | undefined) {
   const ids = (value ?? []) as string[];

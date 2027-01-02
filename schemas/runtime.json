@@ -12529,6 +12529,132 @@
       "pattern": "^itm_[0-9A-HJKMNP-TV-Z]{26}$",
       "tsType": "string & { readonly __brand: 'CanvasItemId' }"
     },
+    "PreviewAnswerInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "req_ for an agent question, permission or confirmation. msg_ for a back-channel or inbox question. task_ for a follow-up to a running task. dec_ for a decision, doc_ for a sheet, or the number of either."
+        },
+        "text": {
+          "type": "string",
+          "description": "The caller's actual words for msg_, req_ or a decision, or the follow-up for task_. Omit when option_id, option_ids, content_json or decline alone answer."
+        },
+        "option_id": {
+          "type": "string",
+          "description": "req_ or decision: the exact option ID the caller chose. Omit without offered options."
+        },
+        "scope": {
+          "enum": ["once", "task", "session"],
+          "description": "req_ approval only: the scope the caller chose after hearing the concrete action and target. Omit to mean once."
+        },
+        "decline": {
+          "type": "boolean",
+          "description": "req_ only: true declines the request with its genuine single-use rejection. Omit unless declining."
+        },
+        "content_json": {
+          "type": "string",
+          "description": "req_ form or decision fields: JSON object by field ID matching the asked fields, written as text, such as {\"name\":\"Ada\"}. Omit without fields."
+        },
+        "option_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Decision with several options: the exact option IDs the caller chose. Omit for one."
+        },
+        "kind": {
+          "enum": ["question", "later"],
+          "description": "Decision only: question sends what the caller asks back, in text, to the sender; later puts the decision off. Omit to answer it."
+        },
+        "until": {
+          "type": "string",
+          "description": "With later: when to show it again, as ISO 8601 with offset. Omit without a time."
+        }
+      },
+      "required": ["id"]
+    },
+    "PreviewStatusInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "task_, call_, msg_, dec_, doc_ or a resultId, or the number of a decision or sheet. Omit to list what is open."
+        },
+        "view": {
+          "enum": ["decisions", "unread", "history", "notices", "notice_history", "acp"],
+          "description": "decisions lists what waits for the caller and shows the first on screen. Without id: omit to list everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream as newline-delimited JSON. Omit otherwise."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Start of the page: list position without id, character position of the text with id. Omit to start at zero."
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "With view decisions: the area or topic to stay with, such as Private; all lifts that. Otherwise: Notice topic to filter by, such as location. Omit to discover all notices and for every other view."
+        },
+        "cursor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "resultsBefore": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "resultsBefore of nextCursor, unchanged."
+            },
+            "questionsBefore": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "time": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "description": "time from that questionsBefore."
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 30,
+                  "maxLength": 30,
+                  "description": "id from that questionsBefore."
+                }
+              },
+              "required": ["time", "id"],
+              "description": "questionsBefore of nextCursor, unchanged."
+            }
+          },
+          "required": ["resultsBefore", "questionsBefore"],
+          "description": "Pass nextCursor of the previous unread page unchanged for the next page. Omit for the first page."
+        }
+      },
+      "required": []
+    },
+    "DecisionShown": {
+      "description": "The browser tells that a version of a decision is open on a visible page, or no longer.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The version that the page shows."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False when it was closed or the page is hidden."
+        }
+      },
+      "required": ["revision", "visible"]
+    },
     "ClientRequestKey": {
       "type": "string",
       "description": "A value that names one request. The same value never runs a request twice.",
@@ -13087,6 +13213,19 @@
         "show": {
           "type": "boolean",
           "description": "For the overview."
+        },
+        "ref": {
+          "type": "string",
+          "description": "What to show, such as a dec_ or doc_ ID, also while it has no window. Absent for a command on a window."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["discussed"],
+          "description": "Why a screen changes by itself: discussed when the call talks about it. Absent for a command."
+        },
+        "only": {
+          "type": "string",
+          "description": "The area or topic that the call stays with. Absent for everything and for a command."
         }
       },
       "required": ["action", "screen"]
@@ -14566,6 +14705,26 @@
         "errors": { "404": "Error", "409": "DecisionConflict" }
       }
     },
+    "/v1/decisions/{id}/shown": {
+      "post": {
+        "request": "DecisionShown",
+        "response": "DecisionShown",
+        "description": "The browser reports what it shows. A yes by voice to a shown version needs no reading aloud.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/DecisionId"
+            }
+          }
+        ],
+        "errors": {
+          "404": "Error"
+        }
+      }
+    },
     "/v1/decisions/{id}/report": {
       "post": {
         "request": "DecisionReport",
@@ -15761,6 +15920,16 @@
       "effect": "write",
       "input": "CallControlInput",
       "description": "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. task_updates_off stops, for this call, the short updates that you give on your own while agent tasks run, when the caller wants only the result or no interim updates. task_updates_on turns them on again, also when the settings have them off. Both change these updates alone: your voice stays on, results, questions and problems still come, and every task keeps running. A request to mute the caller means microphone_off, a request that you be silent altogether means sound_off, and a request to stop or cancel a task is no call control. accepted false means nothing happened."
+    }
+  },
+  "x-preview-tools": {
+    "status": {
+      "input": "PreviewStatusInput",
+      "description": "The user also has decisions that wait for an answer and sheets to read. The state names only the most urgent decision and how many wait per area; the others, and one area or topic, come from view decisions. A doc_ in the refs of a decision holds what it rests on: read it to answer a question about it, and do not count it. For what is up or what waits for them, call view decisions before you speak: it lists them and puts the first on screen. An id or number gives one in full and shows it, also for show me 6 or next. Say at most two sentences per decision: what it is about and what you would pick. Do not read out what the screen shows unless asked."
+    },
+    "answer": {
+      "input": "PreviewAnswerInput",
+      "description": "The number of a decision, or its ID when it has none, answers it, only with what the caller just said about it. Answer only when the caller means one particular decision: they name it by number or subject, or they answer what you just said about it. A yes or a remark that points at none answers nothing: ask which one. It need not have been shown. A plain yes picks the recommended option only if you named that recommendation to them; otherwise ask which option. Their own words beside a choice, such as yes but later in the week, go in text. When they ask something that its content answers, answer them yourself and send nothing. A doc_ ID or number alone marks that sheet as seen. The result gives the next decision, already on screen: go on with it. A sent answer cannot be taken back, so never offer that; except after an approval, a new answer replaces it."
     }
   },
   "x-typed-tools": {

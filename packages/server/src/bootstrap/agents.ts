@@ -32,6 +32,7 @@ import type {
 } from '@ovh/core/contracts';
 import { AgentProcesses } from '../platform/agent-process';
 import { runtimeProcesses } from './agent-runtime-processes';
+import { deskPort } from './desk-port';
 import { clock, identity } from '../platform/runtime';
 import { agentBackends } from './agent-backends';
 import { agentQuirk } from './coding-agents';
@@ -219,6 +220,8 @@ function installAgentTools(
           ? messages.answerHere(id, text)
           : inbox.answer({ id, text }, context),
       artifacts: artifactPorts(store, sessionId, ports.documents),
+      desk: deskPort(store, sessionId, scheduler),
+      requestId: () => identity.next('call'),
       ...recallPorts(store, sessionId, ports.cwd),
       ...(ports.controlCall ? { controlCall: ports.controlCall } : {}),
       backchannel: services.delivery,

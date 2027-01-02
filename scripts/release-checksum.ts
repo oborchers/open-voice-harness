@@ -21,7 +21,7 @@ export type ChecksumPart =
 export type Checksum = Partial<Record<ChecksumPart, string>>;
 
 /** The sections of the runtime schema that declare tools of the voice and text models. */
-const toolSections = ['x-agent-tools', 'x-builtins', 'x-mcp', 'x-typed-tools'];
+const toolSections = ['x-agent-tools', 'x-builtins', 'x-mcp', 'x-typed-tools', 'x-preview-tools'];
 
 type Json = Record<string, unknown>;
 

@@ -393,6 +393,9 @@ export function AcpOutputEntry(data: unknown): data is import('../contracts/gene
 export function DecisionId(data: unknown): data is import('../contracts/generated').DecisionId;
 export function DocumentId(data: unknown): data is import('../contracts/generated').DocumentId;
 export function CanvasItemId(data: unknown): data is import('../contracts/generated').CanvasItemId;
+export function PreviewAnswerInput(data: unknown): data is import('../contracts/generated').PreviewAnswerInput;
+export function PreviewStatusInput(data: unknown): data is import('../contracts/generated').PreviewStatusInput;
+export function DecisionShown(data: unknown): data is import('../contracts/generated').DecisionShown;
 export function ClientRequestKey(data: unknown): data is import('../contracts/generated').ClientRequestKey;
 export function FolderEvent(data: unknown): data is import('../contracts/generated').FolderEvent;
 export function StreamEvent(data: unknown): data is import('../contracts/generated').StreamEvent;

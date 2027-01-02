@@ -1,5 +1,5 @@
 import { PanelLeft } from 'lucide-react';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { fitVisualViewport } from '../../platform/visual-viewport';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
@@ -11,6 +11,7 @@ import { scopeName } from './scope';
 import { Stage } from './stage';
 import type { Answers } from './use-decisions';
 import { useStack, type Stack } from './use-stack';
+import { useFollowCall, type Presented } from './use-presented';
 
 export interface CanvasViewProps {
   ports: Ports;
@@ -54,6 +55,9 @@ function Counter({ stack, above }: { stack: Stack; above: boolean }) {
 export function CanvasView(props: CanvasViewProps) {
   const { ports, answers, narrow, signedIn, inCall, leave, status, bar } = props;
   const stack = useStack(ports, answers, signedIn);
+  const { follow } = stack;
+  const following = useCallback(({ ref, only }: Presented) => follow(ref, only), [follow]);
+  useFollowCall(inCall ? following : undefined, true);
   const canvas = useFittedCanvas();
   useLayer(() => stack.list(false), stack.listed);
   const counter = <Counter stack={stack} above={!narrow} />;

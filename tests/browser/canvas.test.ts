@@ -7,6 +7,7 @@ import type { Locator, Page } from 'playwright';
 import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
+import { browserVoice } from '../live/browser-voice';
 import {
   answersRead,
   askMany,
@@ -77,8 +78,30 @@ interface Opening {
   first?: string;
 }
 
+type Runtime = ReturnType<typeof startTestRuntime>;
+
+/** The decisions of the folder as the voice of a call reaches them. */
+async function voice(runtime: Runtime) {
+  let answers = 0;
+  const response = await fetch(new URL('/v1/session', runtime.url));
+  const { session } = (await response.json()) as { session: { folder: string } };
+  const { desk } = runtime.store.workspace;
+  return {
+    list: (name?: string) =>
+      desk.list(session.folder, name) as { first: { id: string; number: number } },
+    onScreen: (id: string) => desk.onScreen(session.folder, id),
+    /** An answer of the voice without any call before it, as from the state it holds. */
+    answer: (id: string, option: string) =>
+      desk.answer(session.folder, id, {
+        option_ids: [option],
+        request_id: `voice-${++answers}`,
+      }) as { sent?: object; unshown?: object; not_sent?: string },
+    entry: (id: string) => runtime.store.workspace.decisions.get(session.folder, id).answer,
+  };
+}
+
 async function withCanvas(
-  run: (url: string, open: typeof openPage) => Promise<void>,
+  run: (url: string, open: typeof openPage, runtime: Runtime) => Promise<void>,
   ask: (url: string) => Promise<void> = askQuestions,
 ) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-canvas-'));
@@ -97,7 +120,7 @@ async function withCanvas(
     });
     expect(response.status).toBe(200);
     await ask(runtime.url);
-    await run(runtime.url, openPage);
+    await run(runtime.url, openPage, runtime);
   } finally {
     runtime.close();
     rmSync(cwd, { force: true, recursive: true });
@@ -130,6 +153,11 @@ const shot = async (page: Page, name: string) => {
 };
 
 const phoneSize = { width: 390, height: 844 };
+
+async function until(done: () => boolean): Promise<void> {
+  for (let tries = 0; tries < 100 && !done(); tries++) await Bun.sleep(50);
+  expect(done()).toBe(true);
+}
 
 test('on a phone the cards are answered with one thumb, also over a lost connection', async () => {
   await withCanvas(async (url, open) => {
@@ -259,6 +287,147 @@ test('the call and a begun message survive the change of view, with one call bar
       expect(await field.count()).toBe(1);
       await bar.getByRole('button', { name: 'End call', exact: true }).click();
       await key(page, 'Start call').waitFor();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+/** The sound that the microphone track of the call's peer has carried. */
+const spokenEnergy = (page: Page) =>
+  page.evaluate(async () => {
+    let energy = 0;
+    for (const peer of (window as unknown as { peers: RTCPeerConnection[] }).peers)
+      (await peer.getStats()).forEach(
+        (row: { type: string; kind?: string; totalAudioEnergy?: number }) => {
+          if (row.type === 'media-source' && row.kind === 'audio')
+            energy += row.totalAudioEnergy ?? 0;
+        },
+      );
+    return energy;
+  });
+/** A second of tone at the microphone's rate. */
+const tone = Int16Array.from({ length: 24000 }, (_, i) => Math.round(Math.sin(i / 8) * 8000));
+
+test('the paid probe starts its call from the card, which is heard there and hangs up', async () => {
+  await withCanvas(async (url) => {
+    // The caller of the probe, against the server with the preview on.
+    const voice = await browserVoice(new Int16Array(), url, (page) => localMediaPeer(page));
+    try {
+      const { page } = voice;
+      expect(new URL(page.url()).pathname).toBe('/canvas');
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('button')].some(
+          (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+        ),
+      );
+      const before = await spokenEnergy(page);
+      await voice.speak(tone);
+      expect(await spokenEnergy(page)).toBeGreaterThan(before + 0.001);
+      await voice.end();
+      await key(page, 'Start call').waitFor();
+    } finally {
+      await voice.close();
+    }
+  });
+}, 60_000);
+
+test('from a conversation the screen comes to the card with the answer of the call', async () => {
+  await withCanvas(async (url, open, runtime) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 1440, height: 900 });
+      await key(page, 'Start call').click();
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('button')].some(
+          (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+        ),
+      );
+      const call = await voice(runtime);
+      const listed = await fetch(new URL('/v1/decisions', url), {
+        headers: { origin: new URL(url).origin },
+      });
+      const { decisions } = (await listed.json()) as {
+        decisions: { id: string; content: { key: string } }[];
+      };
+      const tiles = decisions.find(({ content }) => content.key === 'tiles')!;
+      // The card that lies there counts as shown.
+      await until(() => call.onScreen(tiles.id));
+      await key(page, 'Conversations').click();
+      await page.waitForURL((address) => address.pathname !== '/canvas');
+      await until(() => !call.onScreen(tiles.id));
+      // Named from the state, answered from the conversation: the next card follows.
+      expect(call.answer(tiles.id, 'A')).toHaveProperty('unshown');
+      await page.waitForURL('**/canvas');
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await key(page, 'End call').click();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+test('what the call talks about comes as the card, and an approval on it counts as shown', async () => {
+  await withCanvas(async (url, open, runtime) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 1440, height: 900 });
+      await key(page, 'Start call').click();
+      // The voice speaks only once the call is ready.
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('button')].some(
+          (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+        ),
+      );
+      await key(page, 'Conversations').click();
+      await page.waitForURL((address) => address.pathname !== '/canvas');
+      const call = await voice(runtime);
+      // The approval is the one question of the office, which the voice asks to stay with.
+      const asked = performance.now();
+      const { first } = call.list();
+      await page.waitForURL('**/canvas');
+      await heading(page, 'Which floor tiles do we order?').waitFor();
+      console.info(`card on screen after ${Math.round(performance.now() - asked)} ms`);
+      await question(page).getByText(`No. ${first.number}`).waitFor();
+      await shot(page, '1440-call-card');
+
+      call.list('Private');
+      await line(page, /^Private/)
+        .and(page.locator('[aria-pressed="true"]'))
+        .waitFor();
+      await key(page, 'End call').click();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+test('a visible approval is reported to the server until its card leaves', async () => {
+  await withCanvas(async (url, open, runtime) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 1440, height: 900 });
+      const call = await voice(runtime);
+      const listed = await fetch(new URL('/v1/decisions', url), {
+        headers: { origin: new URL(url).origin },
+      });
+      const { decisions } = (await listed.json()) as {
+        decisions: { id: string; content: { key: string } }[];
+      };
+      const invitation = decisions.find(({ content }) => content.key === 'invitation')!;
+      expect(call.onScreen(invitation.id)).toBe(false);
+      await key(page, 'Next').click();
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await until(() => call.onScreen(invitation.id));
+      await key(page, 'Conversations').click();
+      await until(() => !call.onScreen(invitation.id));
+      await page.getByRole('button', { name: 'Canvas', exact: true }).click();
+      await key(page, 'Next').click();
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await until(() => call.onScreen(invitation.id));
+      // A yes to the card on screen counts, also without any call of the voice before it.
+      expect(call.answer(invitation.id, 'A')).not.toHaveProperty('not_sent');
+      expect(call.entry(invitation.id)).toMatchObject({ shown_by: 'screen' });
     } finally {
       await browser.close();
     }

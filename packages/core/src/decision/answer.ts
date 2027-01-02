@@ -29,14 +29,21 @@ function shown({ shown_by, shown_revision, shown_at }: DecisionAnswer) {
   return { shown_by: shown_by!, shown_revision: shown_revision!, shown_at: shown_at! };
 }
 
-function entryOf(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswer): NewEntry {
+type Channel = NonNullable<NewEntry['channel']>;
+
+function entryOf(
+  storage: DecisionStorage,
+  row: DecisionRow,
+  input: DecisionAnswer,
+  channel: Channel,
+): NewEntry {
   const { kind, option_ids, values, text, until } = input;
   const { content } = row.value;
   const fingerprint = kind === 'answer' ? storage.fingerprint(content) : undefined;
   return {
     kind,
     revision: row.revision,
-    channel: 'hand',
+    channel,
     answered_at: storage.now(),
     ...(option_ids ? { option_ids } : {}),
     ...(values ? { values } : {}),
@@ -61,7 +68,7 @@ function revoke(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswe
     );
   const held = storage.drop(row);
   storage.records.append(row, storage.now(), {
-    ...entryOf(storage, row, input),
+    ...entryOf(storage, row, input, 'hand'),
     ...(held ? { held } : {}),
   });
   const value = without(row.value, 'answer');
@@ -74,7 +81,12 @@ function nextState(row: DecisionRow, kind: DecisionAnswer['kind']): DecisionStat
   return row.value.content.needs_confirmation ? 'submitted' : 'answered';
 }
 
-function submit(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswer): DecisionRow {
+function submit(
+  storage: DecisionStorage,
+  row: DecisionRow,
+  input: DecisionAnswer,
+  channel: Channel,
+): DecisionRow {
   const { content } = row.value;
   checkAnswer(content, input);
   const approving = input.kind === 'answer' && content.form === 'approval';
@@ -83,7 +95,7 @@ function submit(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswe
   const replaces = replaced(storage, row, input);
   storage.drop(row);
   const answer = storage.records.append(row, storage.now(), {
-    ...entryOf(storage, row, input),
+    ...entryOf(storage, row, input, channel),
     ...(replaces ? { replaces } : {}),
   });
   return storage.save({
@@ -110,13 +122,16 @@ export function answerDecision(
   folder: string,
   id: string,
   input: DecisionAnswer,
+  channel: Channel,
 ): Decision {
   const work = () =>
     storage.ports.transaction(() => {
       const row = storage.require(folder, id);
       admit(storage, row, input);
       const next =
-        input.kind === 'revoke' ? revoke(storage, row, input) : submit(storage, row, input);
+        input.kind === 'revoke'
+          ? revoke(storage, row, input)
+          : submit(storage, row, input, channel);
       return storage.view(next);
     });
   const scope = `decision:answer:${folder}`;

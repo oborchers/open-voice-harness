@@ -11,6 +11,7 @@ import type { MobileCall } from '../platform/mobile-call';
 import type { EventChannel, EventConsumer } from '../platform/events';
 import { refresh } from '../platform/server-state';
 import { sendSeen } from './seen-reports';
+import { notePresented } from './canvas/use-presented';
 import { useConnection } from './use-connection';
 
 import { inCall, type CallState } from '../state/call';
@@ -77,7 +78,9 @@ function textsChanged({ type, data }: Event) {
 }
 
 /** Of the folder itself only the questions and sheets are shown. */
-function folderChanged(client: QueryClient, { type }: FolderEvent) {
+function folderChanged(client: QueryClient, event: FolderEvent) {
+  const { type } = event;
+  if (type === 'canvas.present') notePresented(client, event);
   if (type === 'decision.changed') refresh(client, 'decisions');
   // A sheet shows the state of the decisions that it names.
   if (type === 'decision.changed' || type === 'document.changed') refresh(client, 'documents');

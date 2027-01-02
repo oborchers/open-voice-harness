@@ -1,5 +1,6 @@
 export type * from './generated';
 export { runtimeErrorClass } from './runtime-failure';
+export { byPlace, needsAnswer, putOff, seriesKey, stackRows } from './stack-order';
 export type * from './ports';
 export type * from './live-adapter';
 export { localAttachmentId, parseId } from './ids';

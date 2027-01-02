@@ -1,5 +1,6 @@
 /** One scored run: one request into a fresh call, everything it did. */
 import { catalogNames, replacementServers, workingServers } from './catalog';
+import { runDecide } from './decide';
 import { heardName, type ProbeCase } from './cases';
 import { evaluate, reading, type Observation, type Verdict } from './evaluate';
 import { seedPast } from './past';
@@ -25,6 +26,14 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
   spokeMs: number | null;
   handoffMs: number | null;
   usage?: object[];
+  /** Decide cases: from the end of the request to the decision on screen and to the stored answer. */
+  viewMs?: number | null;
+  sentMs?: number | null;
+  /** Decide cases: every answer that the run stored. */
+  stored?: object[];
+  /** Decide cases: what the turn before the scored one said and called. */
+  openingAnswer?: string;
+  openingCalls?: object[];
 }
 
 /**
@@ -43,6 +52,7 @@ export function sinceOpening(first: Effect[], all: Effect[]) {
 }
 
 export async function runOnce(request: RunRequest): Promise<RunResult> {
+  if (request.probe.kind === 'decide') return runDecide(request);
   const { opening, past } = request.probe;
   let first: Effect[] = [];
   const { turns, ...call } = await runCall(request, {

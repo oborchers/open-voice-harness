@@ -383,6 +383,41 @@ SELECT date(time) AS day, json_extract(value,'$.channel') AS channel, count(*) A
 FROM decision_entries WHERE kind='answer' GROUP BY day, channel ORDER BY day;
 ```
 
+## In a call
+
+With the preview on, the voice model handles decisions and sheets with its two existing tools. While
+it is off, their texts and fields are the ones without the preview.
+
+- **State.** A call gets the number of open decisions and the next five with number, question, area,
+  deadline and recommendation, and the sheets to read. The most urgent deadline comes first, then the
+  order of arrival.
+- **`status`.** `view: "decisions"` lists what waits and shows the first on the screen of the call.
+  `topic` keeps the call to one area or topic, and `all` lifts that. An ID or a number gives one
+  decision or sheet in full and shows it.
+- **Sheets with `basis`** are neither named nor counted. The voice reads one by its ID to answer a
+  question about the decision that names it.
+- **`answer`.** A decision ID or number takes `option_id`, `option_ids`, the field values in
+  `content_json` and the user's words in `text`. `kind: "question"` asks the sender back, `later`
+  puts it off. The result shows the next one. A sheet is marked as seen. Nothing takes a sent answer
+  back by voice.
+- **Shown.** A card that a browser reports on a visible page counts as shown, whether or not the
+  voice used a tool. Cards and state have the same order.
+- **State.** The state of a call holds the most urgent decision with all that an answer needs, and
+  how many wait per area. The others come from `status` with view decisions. The model names a
+  decision by its number.
+- **Passed on.** The result of `answer` says that the answer reached the sender and that nothing is
+  carried out yet.
+- **What counts.** A decision can be answered by its number or subject before the call has shown it.
+  The result then names the question and the stored answer for the voice to say back, and the answer
+  can be changed. An approval counts only after it was shown or read. A question that changed since
+  it was shown takes no answer. That a stray yes answers nothing rests on the tool's description.
+- **Screen.** A screen follows `canvas.present` with `action: "focus"`, `screen: "call"`, `ref` and
+  `reason: "discussed"`; `only` names the area or topic that the call stays with. The browser that
+  holds the call shows it as the card, also when a conversation was in view, and moves nothing while
+  the user writes. It reports the card it shows, of any decision, with `POST /v1/decisions/{id}/shown`
+  (`{"revision": 1, "visible": true}`, only the user). An answer by voice to an approval that is open
+  on a visible page is stored as `shown_by: screen`, any other as `read_aloud`.
+
 ## Documents
 
 A **document** is a sheet to read, such as a morning briefing. It belongs to the working folder, not
