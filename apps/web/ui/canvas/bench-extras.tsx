@@ -22,12 +22,15 @@ interface Beside {
   decision: Decision;
 }
 
-/** The sheets that were laid beside the question, as further parts of the card. */
-export function LaidBeside({ ports, decision }: Beside) {
-  const { layout } = useBench();
-  return useBeside(ports, decision)
-    .filter((sheet) => layout.added.includes(sheet.id))
-    .map((sheet) => <ReferencedSheet key={sheet.id} ports={ports} id={sheet.id} />);
+/**
+ * The sheets that were laid beside the question, as further parts of the card. They stay whatever
+ * a newer version of the question says; one that the shown version rests on is on the card anyway.
+ */
+export function LaidBeside({ ports }: { ports: Ports }) {
+  const { layout, rests } = useBench();
+  return layout.added
+    .filter((id) => !rests.includes(id))
+    .map((id) => <ReferencedSheet key={id} ports={ports} id={id} />);
 }
 
 /** Brings a part that was just laid down into sight, once it is drawn. */

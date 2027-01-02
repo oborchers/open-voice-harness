@@ -259,6 +259,24 @@ test('what was put away is back once the question has become an approval', async
   expect(has('Put away Notes on the page')).toBe(true);
 });
 
+test('a newer version takes no added sheet away before it is shown', async () => {
+  const value = app();
+  await render(value);
+  await click('Workbench');
+  await click('Add Notes on the page');
+  const added = part(beside);
+  // The newer version is of another topic and rests on the sheet itself.
+  const content = { ...full().content, topic: 'Elsewhere', refs: [beside] };
+  value.decisions = [{ ...full(), revision: 2, content }, decision(2)];
+  await run(() => {
+    const event = { type: 'decision.changed', seq: 5, folder: '/work/inventory' };
+    value.events().event(event as unknown as FolderEvent);
+  });
+  expect(part(beside)).toBe(added);
+  await click('Show the new version');
+  expect(document.querySelectorAll(`[data-part="${beside}"]`)).toHaveLength(1);
+});
+
 test('what a call talks about waits while a part is in the hand', async () => {
   const value = app();
   await render(value);

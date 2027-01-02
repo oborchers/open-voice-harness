@@ -258,10 +258,14 @@ export function Detail(props: DetailProps) {
   ) : null;
   const keys = <Keys {...acting} />;
   const long = questionSize(shown.content.question) === 'long';
-  // What may be put away follows the version on the card: an approval stays whole.
-  const removable = shown.content.form !== 'approval';
+  // The workbench follows the version on the card: an approval stays whole.
+  const onCard = {
+    ...bench,
+    removable: shown.content.form !== 'approval',
+    rests: referenced(shown.content).map(({ id }) => id),
+  };
   return (
-    <BenchContext.Provider value={{ ...bench, removable }}>
+    <BenchContext.Provider value={onCard}>
       <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />
     </BenchContext.Provider>
   );

@@ -134,11 +134,12 @@ function useShownBench({ ports, answers, stack }: StageProps): Bench {
   const { id } = decision;
   return {
     on: answers.bench.on(id),
-    // The card says this for the version that it shows.
+    // The card says these two for the version that it shows.
     removable: false,
+    rests: [],
     layout: answers.bench.layout(id),
     change: (next) => answers.bench.change(id, next),
-    extras: <LaidBeside ports={ports} decision={decision} />,
+    extras: <LaidBeside ports={ports} />,
   };
 }
 

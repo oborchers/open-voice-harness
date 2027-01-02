@@ -30,11 +30,19 @@ export interface Bench {
   removable: boolean;
   layout: Layout;
   change: (next: (layout: Layout) => Layout) => void;
+  /** What the shown version of the question rests on, by ID. */
+  rests: readonly string[];
   /** What lies on the workbench beside the parts of the card. */
   extras?: ReactNode;
 }
 
-export const card: Bench = { on: false, removable: false, layout: untouched, change: () => {} };
+export const card: Bench = {
+  on: false,
+  removable: false,
+  rests: [],
+  layout: untouched,
+  change: () => {},
+};
 export const BenchContext = createContext<Bench>(card);
 export const useBench = () => useContext(BenchContext);
 
