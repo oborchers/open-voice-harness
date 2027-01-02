@@ -30,7 +30,8 @@ export function tidy(tidying: Tidying): void {
   const { items, fields, of } = tidying;
   const holding = items
     .filter((item) => fields.holds(item))
-    .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+    // A fixed window has no number and comes first.
+    .sort((a, b) => Number(a.number) - Number(b.number));
   for (const topic of new Set((of ? [of] : holding).map((item) => fields.topic(item))))
     tidyField(
       tidying,
