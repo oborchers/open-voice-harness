@@ -31,8 +31,9 @@ export interface Overview {
   topics: Group[];
 }
 
+/** A scope without area and topic holds everything that no area holds. */
 export const scopeName = ({ area, topic }: Scope): string =>
-  topic === undefined ? area! : topic || 'Other';
+  topic === undefined ? (area ?? 'Other') : topic || 'Other';
 
 const key = (name: string | undefined) => (name === undefined ? undefined : topicKey(name));
 
@@ -75,6 +76,28 @@ export function placing(all: Thing[]) {
     area: area ?? (topic ? areas.get(topicKey(topic)) : undefined),
     topic,
   });
+}
+
+/** Up to this many topics in all, every one of them stays in sight. */
+const few = 5;
+/** How many topics of the chosen part are listed before the rest is asked for. */
+const most = 7;
+
+/** With many topics only the chosen part shows its own. */
+export const crowded = ({ areas, topics }: Overview): boolean =>
+  areas.reduce((sum, area) => sum + area.topics.length, topics.length) > few;
+
+/** Whether what no area holds stands together under one line, "Other". */
+export const gathered = (value: Overview): boolean => !!value.areas.length && crowded(value);
+
+/**
+ * The topics that are listed at once: the chosen one, then those with something that waits, and
+ * each in its own place.
+ */
+export function capped(topics: Group[], scope: Scope | undefined): Group[] {
+  const rank = (group: Group) => (scope && sameScope(scope, group.scope) ? 0 : group.count ? 1 : 2);
+  const listed = new Set([...topics].sort((a, b) => rank(a) - rank(b)).slice(0, most));
+  return topics.filter((group) => listed.has(group));
 }
 
 export function inScope(place: Placed, scope: Scope): boolean {

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A calmer canvas
+
+- With "Canvas preview" on and more than five topics, the overview lists the areas and "Other", and only the chosen one shows its topics, at most seven before "n more".
+- A long question is set smaller and gets more width.
+- A short context with up to three short facts stands under the question in a narrow card.
+- A fact that is an ISO date reads as your browser writes dates.
+
 ### Refusals that name the field
 
 - A rejected request over REST, MCP or a voice tool says which field breaks which rule, never the value. Status and error codes are as before.

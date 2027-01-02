@@ -11,6 +11,8 @@ interface Parts {
   keys: ReactNode;
   /** What there is to look at. Without it the card stays narrow. */
   basis: ReactNode;
+  /** A long question gets more width. */
+  long?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ export function CardLayout({
   reason,
   keys,
   basis,
+  long,
 }: Parts & { narrow: boolean; label: string }) {
   if (narrow)
     return (
@@ -42,12 +45,16 @@ export function CardLayout({
     <section
       aria-label={label}
       data-wide={basis ? '' : undefined}
+      data-long={long && !basis ? '' : undefined}
       className="canvas-card decision-card @container w-full rounded-3xl border border-line bg-raise p-6"
     >
       <div
         className={cn(
           'grid gap-x-8 gap-y-5',
-          basis && '@3xl:grid-cols-[minmax(20rem,5fr)_minmax(0,8fr)]',
+          basis &&
+            (long
+              ? '@3xl:grid-cols-[minmax(20rem,1fr)_minmax(0,1fr)]'
+              : '@3xl:grid-cols-[minmax(20rem,5fr)_minmax(0,8fr)]'),
         )}
       >
         <div className="sticky top-0 flex max-h-[calc(100dvh-16rem)] min-w-0 flex-col gap-3 self-start overflow-y-auto">
