@@ -118,6 +118,15 @@ function keepInside(items: readonly Item[]): void {
 }
 
 /**
+ * An item that lies on the workbench stays, also when the step of the canvas that brought it is
+ * taken back.
+ */
+function keepOnWorkbench(run: Run): void {
+  for (const item of run.items)
+    if (item.state === 'gone' && item.views.bench?.shelved === false) item.state = 'inbox';
+}
+
+/**
  * An item that came back onto the canvas or out of the shelf may still stand where it was in
  * another topic. It takes a gap in its topic now, and the step says so.
  */
@@ -170,6 +179,7 @@ function undo(ports: CanvasPorts, run: Run): Step {
     return revertEntry({ ports, run, author: entry.author, later }, entry);
   });
   keepInside(run.items);
+  keepOnWorkbench(run);
   conflicts.push(...followTopics(ports, run));
   const undid = taken.map(({ seq }) => seq);
   return { conflicts, undid, mark: (seq) => markUndone(ports.db, undid, seq) };
@@ -182,6 +192,7 @@ function redo(ports: CanvasPorts, run: Run): Step {
   withGone(ports.db, run, [entry]);
   const conflicts = revertEntry({ ports, run, author: entry.author, later: [] }, entry);
   keepInside(run.items);
+  keepOnWorkbench(run);
   conflicts.push(...followTopics(ports, run));
   return {
     conflicts,

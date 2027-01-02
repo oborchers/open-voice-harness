@@ -36,7 +36,7 @@ function windowOf(acting: Acting, item: Item, part: string | undefined): BenchWi
   if (part !== undefined) {
     if (!partsOf(acting, item).some((one) => one.part === part))
       throw new InputError(`${label(item)} has no part ${part}. list with class bench names them`);
-    return { item, part };
+    return acting.bench.standIn({ item, part });
   }
   const question = acting.bench.question();
   const own = { item, part: '' };
@@ -74,10 +74,10 @@ function itemToOpen({ ports, run }: Acting): Item {
 }
 
 /** Brings a part back, after its question if that does not lie there. */
-function openPart(acting: Acting, window: BenchWindow): void {
+function openPart(acting: Acting, window: BenchWindow, next?: BenchWindow): void {
   acting.bench.openQuestion(window.item);
   const view = viewAt(window);
-  if (view?.x === undefined) acting.bench.place([window]);
+  if (view?.x === undefined || next) acting.bench.place([window], next);
   else view.shelved = false;
 }
 
@@ -100,7 +100,7 @@ function open(acting: Acting): Item {
   const window = windowOf(acting, item, part);
   const { x, y } = run.command;
   const pointed = x !== undefined || y !== undefined;
-  if (window.part) openPart(acting, window);
+  if (window.part) openPart(acting, window, next);
   else if (bench.isQuestion(item)) bench.openQuestion(item);
   else if (!pointed) bench.openThing(item, next);
   if (pointed) putAt(acting, window, run.command);

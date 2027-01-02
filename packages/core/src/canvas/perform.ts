@@ -76,9 +76,11 @@ function open(ports: CanvasPorts, run: Run): Item | undefined {
  * What lies on the workbench stays there, and so does a question that was arranged there: it only
  * leaves the canvas and keeps its number.
  */
-function close(_: CanvasPorts, run: Run): void {
+function close(ports: CanvasPorts, run: Run): void {
+  const kind = kindOf(ports, run.folder);
   for (const item of several(run)) {
-    const held = item.views.bench?.shelved === false || Object.keys(item.parts).length > 0;
+    const view = item.views.bench;
+    const held = view && (!view.shelved || ['decision', 'series'].includes(kind(item.ref)));
     item.state = held ? 'inbox' : 'gone';
   }
 }

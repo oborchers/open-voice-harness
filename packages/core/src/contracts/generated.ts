@@ -8404,6 +8404,10 @@ export interface CanvasPart {
   part: string;
   title: string;
   /**
+   * The number of the item that lies there for this part, as its own window. Absent otherwise.
+   */
+  number?: number;
+  /**
    * The letter of the option that shows this, such as A. Absent for other parts.
    */
   letter?: string;

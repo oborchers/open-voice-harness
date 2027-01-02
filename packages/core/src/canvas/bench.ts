@@ -85,10 +85,18 @@ export class Workbench {
   }
 
   /** What a part shows can lie there as an item of its own. Then it shows only once, as that. */
-  private standsAlone({ part }: BenchWindow): boolean {
-    return this.of.items.some(
-      (item) => item.ref === part && this.waits(item) && lies({ item, part: '' }),
-    );
+  private standsAlone(window: BenchWindow): boolean {
+    return this.standIn(window) !== window;
+  }
+
+  /** The window that shows a part: its own, or that of the item which lies there for it. */
+  standIn(window: BenchWindow): BenchWindow {
+    const item =
+      window.part &&
+      this.of.items.find(
+        (one) => one.ref === window.part && this.waits(one) && lies({ item: one, part: '' }),
+      );
+    return item ? { item, part: '' } : window;
   }
 
   /** Takes a window off. A part does not take the place of the item that stood for it. */

@@ -41,9 +41,11 @@ function partOf(window: BenchWindow, named: QuestionPartTitle, by?: string): Can
   const { x, y, w, h } = rectAt(window)!;
   const { z, shelved, folded, zoom } = viewAt(window)!;
   const { part, title, letter } = named;
+  const { number } = window.item;
   return {
     part,
     title,
+    ...(!window.part && number !== null && { number }),
     ...(letter && { letter }),
     ...{ x, y, w, h, z, away: shelved, folded, zoom },
     ...(!shelved && describe({ x, y, w, h })),
@@ -72,15 +74,12 @@ export function presentBench(context: BenchContext, items: readonly Item[]): Can
     const { views, ...base } = presentItem(context, item);
     const by = last.get(keyOf(item.id));
     const front = shown ? covering(windows, own) : undefined;
-    const parts =
-      item === question
-        ? context
-            .parts(item.ref)
-            .filter(({ part }) => rectAt({ item, part }))
-            .map((named) =>
-              partOf({ item, part: named.part }, named, last.get(keyOf(item.id, named.part))),
-            )
-        : [];
+    const parts = (item === question ? context.parts(item.ref) : []).flatMap((named) => {
+      // What lies there as an item of its own is named here too, with its number and place.
+      const window = bench.standIn({ item, part: named.part });
+      if (!rectAt(window)) return [];
+      return [partOf(window, named, last.get(keyOf(window.item.id, window.part)))];
+    });
     return {
       ...base,
       views: views.map((view) => (view.class === 'bench' && by ? { ...view, by } : view)),

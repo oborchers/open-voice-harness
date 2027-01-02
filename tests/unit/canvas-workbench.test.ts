@@ -256,7 +256,8 @@ test('what was laid there by hand stays when a question refers to it, and shows 
   const first = page();
   bench({ action: 'open', ref: first });
   expect(at(of(drafts[0]!))).toMatchObject({ x: 1234, y: 567 });
-  expect(of(first).parts!.map(({ title }) => title)).toEqual(['Draft B']);
+  // It is named among the parts, with its number and its one place.
+  expect(of(first).parts![0]).toMatchObject({ title: 'Draft A', number: number(drafts[0]!) });
   bench({ action: 'open', ref: put('stand') });
   expect(at(of(drafts[0]!))).toMatchObject({ x: 1234, y: 567 });
   // Closed, it does not come back as the part that it stood for.
@@ -482,4 +483,91 @@ test('of several windows that nobody placed the largest one makes room', () => {
   bench({ action: 'open', ref: d, x: 0, y: 2200 });
   bench({ action: 'open', ref: a, x: 0, y: 2200 });
   expect(of(c).covered_by).toBe(number(a));
+});
+
+test('what stands for a part is named as that part, and takes its commands', () => {
+  const { page, bench, of, drafts, number } = home();
+  bench({ action: 'open', ref: drafts[0]! });
+  const id = page();
+  bench({ action: 'open', ref: id });
+  const held = number(drafts[0]!);
+  expect(of(id).parts![0]).toMatchObject({ part: drafts[0], letter: 'A', number: held });
+  bench({ action: 'move', item: number(id), part: drafts[0]!, x: 100, y: 0 });
+  expect(at(of(drafts[0]!))).toMatchObject({ x: 100, y: 0 });
+  bench({ action: 'open', item: number(id), part: drafts[0]! });
+  expect(bench({}).items).toHaveLength(2);
+});
+
+test('a part can be brought back beside another window', () => {
+  const { page, bench, of, drafts, number, text } = home();
+  const id = page();
+  bench({ action: 'open', ref: id });
+  const note = text('Note');
+  bench({ action: 'open', ref: note });
+  const item = number(id);
+  bench({ action: 'resize', item, part: drafts[1]!, w: 2000, h: 1500 });
+  bench({ action: 'close', item, part: drafts[0]! });
+  bench({ action: 'open', item, part: drafts[0]!, beside: number(note) });
+  expect(of(id).parts![0]).toMatchObject({ away: false });
+  expect(of(id).parts![0]!.y).toBe(at(of(note)).y!);
+  expect(of(id).parts![0]!.x).toBe(at(of(note)).w!);
+});
+
+test('a question that waits again is back as it lay, and what was put away stays away', () => {
+  const { page, bench, of, answer, drafts, number, store } = home();
+  const id = page();
+  bench({ action: 'open', ref: id });
+  bench({ action: 'close', item: number(id), part: drafts[1]! });
+  const laid = windows([of(id)]);
+  answer(id);
+  expect(bench({}).items).toEqual([]);
+  const decision = store.workspace.decisions.get('/project', id, author);
+  const report = { kind: 'rejected' as const, revision: decision.revision, text: 'Again' };
+  store.workspace.decisions.report(
+    '/project',
+    id,
+    { ...report, entry: decision.answer!.seq },
+    author,
+  );
+  // What came back with it, such as the reply of the rejection, takes a gap of its own.
+  const now = windows([of(id)]);
+  for (const window of laid) expect(now).toContainEqual(window);
+  expect(of(id).parts!.find(({ title }) => title === 'Draft B')).toMatchObject({ away: true });
+});
+
+test('a question with nothing beside it keeps its place when the canvas closes it', () => {
+  const { put, bench, of, run, number } = home();
+  const first = put('stand');
+  run({ action: 'open', ref: first }, user);
+  bench({ action: 'open', ref: first });
+  const held = number(first);
+  bench({ action: 'move', item: held, x: 1234, y: 567 });
+  bench({ action: 'open', ref: put('tiles') });
+  run({ action: 'close', item: held }, user);
+  bench({ action: 'open', item: held });
+  expect(at(of(first))).toMatchObject({ x: 1234, y: 567 });
+});
+
+test('a sheet that was laid there stays when a question names it', () => {
+  const { store, put, bench, of } = home();
+  const sheet = store.workspace.documents.put('/project', { title: 'Offer', text: 'Terms' }, author)
+    .document.id;
+  bench({ action: 'open', ref: sheet, x: 1234, y: 567 });
+  const id = put('offer', { refs: [sheet] });
+  bench({ action: 'open', ref: id });
+  expect(at(of(sheet))).toMatchObject({ x: 1234, y: 567 });
+});
+
+test('taking back what brought an item to the canvas leaves it on the workbench', () => {
+  const { store, bench, run, of } = home();
+  // A sheet that only shows what a question rests on gets no item by itself.
+  const sheet = store.workspace.documents.put(
+    '/project',
+    { title: 'Offer', text: 'Terms', basis: true },
+    author,
+  ).document.id;
+  run({ action: 'open', ref: sheet }, user);
+  bench({ action: 'open', ref: sheet });
+  run({ action: 'undo' }, user);
+  expect(of(sheet)).toMatchObject({ on_canvas: false });
 });

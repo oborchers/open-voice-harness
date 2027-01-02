@@ -13008,6 +13008,11 @@
           "description": "reply, facts, context, approval or the ID of what the question refers to."
         },
         "title": { "type": "string" },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of the item that lies there for this part, as its own window. Absent otherwise."
+        },
         "letter": {
           "type": "string",
           "description": "The letter of the option that shows this, such as A. Absent for other parts."
