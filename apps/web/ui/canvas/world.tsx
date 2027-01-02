@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 export type Distance = 'card' | 'bench';
 
 /**
- * What the user looks at, inside the stage. Its one transform is the camera; the elements inside
- * are the same at every distance.
+ * What the user looks at, inside the stage. The elements inside are the same at both distances;
+ * on the workbench its box is gone and the parts lie on the surface.
  */
 export function World({ distance, children }: { distance: Distance; children: ReactNode }) {
   return (

@@ -1,9 +1,10 @@
 import { aside, areaKey, laneKey, type Layout, type Rect } from './fields';
+import type { Carry } from './use-carry';
+import type { Handing } from './use-handing';
 import type { Ports } from '../hooks';
 import { Ride } from './ride';
 import type { Tile } from './tiles';
 import { showable, type Far } from './use-far';
-import type { Handing } from './use-handing';
 import { WindowView } from './window-view';
 
 export interface FieldProps {
@@ -15,6 +16,11 @@ export interface FieldProps {
   open: (id: string) => void;
   /** Lets two things of one topic trade their places. */
   swap: (tile: Tile, there: Tile) => void;
+  /** Takes a window to the workbench. */
+  carry: Carry;
+  /** Adds a thing to the workbench, and what lies there already. */
+  lay: (ref: string, title: string) => void;
+  lying: ReadonlySet<string>;
   handing: Handing;
 }
 
@@ -69,6 +75,9 @@ function Windows(props: FieldProps) {
         drop={placed ? dropIn(props, layout, lane, tile) : undefined}
         open={() => props.open(tile.open)}
         handing={props.handing}
+        carry={props.carry}
+        lay={() => props.lay(tile.id, tile.title)}
+        lying={props.lying.has(tile.id)}
       />
     );
   });

@@ -365,12 +365,16 @@ export interface Fakes {
   documents: Sheet[];
   /** The items of the canvas with their places, and the commands it got. */
   canvasItems: CanvasResult['items'];
+  /** What lies on the workbench, and what a command for it does. */
+  benchItems: CanvasResult['items'];
+  onCommand: ((command: CanvasCommand) => void) | undefined;
   commands: CanvasCommand[];
   /** Who an order can be given to, and the files that were dropped. */
   recipients: NonNullable<CanvasResult['recipients']>;
   drops: { name: string; topic?: string | undefined; area?: string | undefined }[];
-  /** How many of the next drops the server refuses. */
+  /** How many of the next drops the server refuses, and what an accepted one answers. */
   refusedDrops: number;
+  dropped: CanvasResult['items'];
   /** The files of the working folder, by ID. */
   basisFiles: Record<string, FileDownloadTicket>;
   answered: { id: string; answer: DecisionAnswer }[];
@@ -446,10 +450,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     carriedOut: [],
     documents: [],
     canvasItems: [],
+    benchItems: [],
+    onCommand: undefined,
     commands: [],
     recipients: [],
     drops: [],
     refusedDrops: 0,
+    dropped: [],
     basisFiles: {},
     answered: [],
     take: undefined,
@@ -802,19 +809,24 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     document: (id) => run(`document ${id}`, () => value.documents.find((one) => one.id === id)!),
     basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
     basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),
-    canvasItems: () =>
-      run('canvas', () =>
-        structuredClone({ seq: 0, items: value.canvasItems, recipients: value.recipients }),
+    canvasItems: (surface) =>
+      run(surface ?? 'canvas', () =>
+        structuredClone(
+          surface
+            ? { seq: 0, items: value.benchItems }
+            : { seq: 0, items: value.canvasItems, recipients: value.recipients },
+        ),
       ),
     dropFile: (_, name, place) =>
       run(`drop ${name}`, () => {
         if (value.refusedDrops-- > 0) throw new Error('Refused');
         value.drops.push({ name, ...place });
-        return { seq: 0, items: [] };
+        return { seq: 0, items: value.dropped };
       }),
     canvasCommand: (command) =>
       run(`canvas ${command.action}`, () => {
         value.commands.push(command);
+        value.onCommand?.(command);
         return { seq: value.commands.length, items: [] };
       }),
     finishDocument: ({ id, series, edition }) =>

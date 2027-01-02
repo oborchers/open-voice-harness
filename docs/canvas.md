@@ -143,14 +143,15 @@ curl -sS http://127.0.0.1:4766/v1/canvas/commands \
 curl -sS "http://127.0.0.1:4766/v1/canvas?class=bench" -H "Authorization: Bearer $OVH_SENDER_TOKEN"
 ```
 
-The page `/canvas` does not draw this surface yet: its "Workbench" takes one card apart in the
-browser.
+The page `/canvas` shows this surface under "Workbench". See the [design rules](../DESIGN.md#canvas)
+for what the user does there.
 
 ## Files
 
-A file that the user drops or pastes on the overview becomes an item of its own. It belongs to the
-working folder and to no conversation, takes the topic and area that the user looks at, and is
-opened at once. Any type is taken, as for an attachment, up to `profile.attachments.maxBytes`.
+A file that the user drops or pastes on the overview or the workbench becomes an item of its own.
+It belongs to the working folder and to no conversation, takes the topic and area of the question
+on the workbench, else of what the user looks at, and is opened at once. On the workbench it lies
+where it was let go. Any type is taken, as for an attachment, up to `profile.attachments.maxBytes`.
 
 | REST                                              | Who  |
 | ------------------------------------------------- | ---- |

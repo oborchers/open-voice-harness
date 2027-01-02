@@ -83,8 +83,10 @@ function folderChanged(client: QueryClient, event: FolderEvent) {
   const { type } = event;
   if (type === 'canvas.present') notePresented(client, event);
   if (type === 'decision.changed') refresh(client, 'decisions');
-  // Who an order can be given to comes with the items of the canvas.
-  if (type === 'canvas.changed' || type === 'senders.changed') refresh(client, 'canvas-places');
+  // An answered question leaves the workbench without a command, and who an order can be given to
+  // comes with the items of the canvas.
+  if (['canvas.changed', 'decision.changed', 'senders.changed'].includes(type))
+    refresh(client, 'canvas-places');
   // A sheet shows the state of the decisions that it names.
   if (type === 'decision.changed' || type === 'document.changed') refresh(client, 'documents');
 }

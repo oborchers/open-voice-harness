@@ -40,8 +40,11 @@ export interface CanvasApi {
   documents(): Promise<Sheet[]>;
   /** The user has dealt with this issue. */
   finishDocument(sheet: Sheet): Promise<void>;
-  /** Every item of the canvas with its places, and the topics in the order of their first use. */
-  canvasItems(): Promise<CanvasResult>;
+  /**
+   * Every item of the canvas with its places, and the topics in the order of their first use.
+   * With `bench`, what lies on the workbench.
+   */
+  canvasItems(surface?: 'bench'): Promise<CanvasResult>;
   canvasCommand(command: CanvasCommand): Promise<CanvasResult>;
   /** A dropped or pasted file becomes an item of the canvas. */
   dropFile(file: File, name: string, place: DropPlace): Promise<CanvasResult>;
@@ -99,12 +102,15 @@ async function runCommand(fetch: typeof globalThis.fetch, command: CanvasCommand
 }
 
 /** The list comes in parts; the first one holds the topics, which all parts share. */
-async function allItems(json: Json): Promise<CanvasResult> {
-  const first: CanvasResult = await json('/v1/canvas');
+async function allItems(json: Json, surface?: 'bench'): Promise<CanvasResult> {
+  const path = surface ? `/v1/canvas?class=${surface}` : '/v1/canvas';
+  const first: CanvasResult = await json(path);
   const items = [...first.items];
   let { next } = first;
   while (next) {
-    const page: CanvasResult = await json(`/v1/canvas?after=${encodeURIComponent(next)}`);
+    const page: CanvasResult = await json(
+      `${path}${surface ? '&' : '?'}after=${encodeURIComponent(next)}`,
+    );
     items.push(...page.items);
     next = page.next;
   }
@@ -114,7 +120,7 @@ async function allItems(json: Json): Promise<CanvasResult> {
 
 export function canvasApi(fetch: typeof globalThis.fetch, json: Json): CanvasApi {
   return {
-    canvasItems: () => allItems(json),
+    canvasItems: (surface) => allItems(json, surface),
     canvasCommand: (command) => runCommand(fetch, command),
     dropFile: (file, name, place) => dropFile(fetch, file, name, place),
     async decisions() {

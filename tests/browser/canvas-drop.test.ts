@@ -115,6 +115,21 @@ for (const [name, engine] of Object.entries({ chromium, webkit }))
         await page.getByRole('button', { name: /Screenshot\.png, Sent to Website/ }).waitFor();
         await shot(page, `${name}-sent`);
 
+        // The workbench takes a file too, where it is let go, and sends from its window.
+        await page.getByRole('button', { name: /^Workbench/ }).click();
+        await page.getByText('or drop files here').waitFor();
+        await shot(page, `${name}-bench-empty`);
+        await give(page, 'drop', 'Invoice.png');
+        const laid = page.getByRole('article', { name: 'Invoice.png' });
+        await laid.getByRole('img', { name: 'Invoice.png' }).waitFor();
+        await laid.getByRole('heading', { name: 'Invoice.png' }).click({ button: 'right' });
+        await page.getByRole('menuitem', { name: 'Send to' }).click();
+        await page.getByRole('menuitem', { name: 'home-main', exact: true }).waitFor();
+        await shot(page, `${name}-bench`);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await overview.click();
+
         // The card of the file says the same and takes the order back.
         await page.getByRole('button', { name: /Screenshot\.png, Sent to/ }).click();
         const card = page.getByRole('region', { name: 'File' });

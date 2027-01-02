@@ -2,6 +2,7 @@ import { FileUp } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DropPlace } from '../../platform/api-canvas';
+import type { Point } from './bench-geometry';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 
@@ -16,16 +17,26 @@ const named = ({ name }: File, now: Date) =>
 const inField = (target: EventTarget | null) =>
   !!(target as Element | null)?.closest?.('input, textarea, [contenteditable]');
 
+interface Arriving {
+  file: File;
+  place: DropPlace;
+  /** Where on the screen it was let go. */
+  point: Point | undefined;
+}
+
 /** Puts files on the canvas one after another, and says when one did not get there. */
 function useAdding({ api }: Ports, { place, added }: Pick<FileDropProps, 'place' | 'added'>) {
   const client = useQueryClient();
-  const [failed, setFailed] = useState<{ file: File; place: DropPlace }[]>([]);
-  async function add(files: { file: File; place: DropPlace }[]) {
+  const [failed, setFailed] = useState<Arriving[]>([]);
+  async function add(files: Arriving[]) {
     setFailed([]);
     for (const one of files) {
       try {
         const { items } = await api.dropFile(one.file, named(one.file, new Date()), one.place);
-        added(items.map(({ ref }) => ref));
+        added(
+          items.map(({ ref }) => ref),
+          one.point,
+        );
       } catch {
         setFailed((now) => [...now, one]);
       }
@@ -33,9 +44,10 @@ function useAdding({ api }: Ports, { place, added }: Pick<FileDropProps, 'place'
     await client.invalidateQueries({ queryKey: ['canvas-places'] });
   }
   // The place is the one that is in view when the file arrives.
-  const take = (files: File[]) => {
+  // Of several files only the first lies where they were let go; the others take free places.
+  const take = (files: File[], point?: Point) => {
     const at = place();
-    void add(files.map((file) => ({ file, place: at })));
+    void add(files.map((file, n) => ({ file, place: at, point: n ? undefined : point })));
   };
   return { take, failed, retry: () => void add(failed) };
 }
@@ -68,8 +80,8 @@ interface FileDropProps {
   enabled: boolean;
   /** The topic and area that a file takes that arrives now. */
   place: () => DropPlace;
-  /** Says which references have just become things. */
-  added: (refs: string[]) => void;
+  /** Says which references have just become things, and where they were let go. */
+  added: (refs: string[], point: Point | undefined) => void;
   children: ReactNode;
 }
 
@@ -99,7 +111,7 @@ export function FileDrop({ ports, enabled, place, added, children }: FileDropPro
         if (!carriesFiles(event)) return;
         event.preventDefault();
         setOver(false);
-        if (enabled) take([...event.dataTransfer.files]);
+        if (enabled) take([...event.dataTransfer.files], { x: event.clientX, y: event.clientY });
       }}
     >
       {children}

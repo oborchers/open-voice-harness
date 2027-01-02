@@ -233,6 +233,41 @@ test('a thing that was sent says so, and a refused command says why', async () =
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
+test('the workbench takes a dropped file where it was let go, and sends from its window', async () => {
+  const value = await render();
+  value.dropped = [thing()];
+  value.benchItems = [
+    thing({
+      views: [
+        {
+          class: 'bench',
+          x: 100,
+          y: 100,
+          w: 2800,
+          h: 3600,
+          z: 0,
+          shelved: false,
+          folded: false,
+          zoom: 100,
+        },
+      ],
+    }),
+  ];
+  await click('[role="group"][aria-label="View"] button', 'Workbench');
+  await send(stage(), carrying('drop', 'dataTransfer', [png('a.png'), png('b.png')]));
+  expect(value.drops.map(({ name }) => name)).toEqual(['a.png', 'b.png']);
+  const opened = value.commands.filter(({ action, ref }) => action === 'open' && ref === upload);
+  expect(opened.map(({ class: screen }) => screen)).toEqual(['bench', 'bench']);
+  expect(opened[0]).toHaveProperty('x');
+  expect(opened[1]).not.toHaveProperty('x');
+  await send(document.body, carrying('paste', 'clipboardData', [png('image.png')]));
+  expect(value.commands.at(-1)).not.toHaveProperty('x');
+  await send(document.querySelector('[data-thing="9"] [data-handle]')!, mouse('contextmenu', 2));
+  await press(named('[role="menuitem"]', 'Send to') as HTMLElement, 'ArrowRight');
+  await click('[role="menuitem"]', 'Website');
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Send No. 9 to Website');
+});
+
 test('what the recipient said shows on the card of the file, which takes nothing back', async () => {
   await render({ sent: sentTo('done', 'New draft is up') });
   await overview();

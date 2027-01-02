@@ -1,5 +1,5 @@
 import { ContextMenu, Dialog, DropdownMenu } from 'radix-ui';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Button } from '../button';
 import { useLayer, useMenuLayer } from '../layers';
 import { byArea, called, type CanvasThing, type Handing } from './use-handing';
@@ -119,49 +119,36 @@ function SendDialog({
 /** Until the recipient has fetched it, an order can be taken back. */
 const waiting = (thing: CanvasThing) => (thing.sent?.state === 'sent' ? thing.sent : undefined);
 
-/** "Send to" behind a right click or a long press on a window. */
-export function SendMenu({
-  thing,
-  handing,
-  children,
-}: {
-  thing: CanvasThing | undefined;
-  handing: Handing;
-  children: ReactNode;
-}) {
+/**
+ * "Send to" for the menu of a window: `more` goes into the menu, `dialog` beside it. Both are
+ * empty for what has no number.
+ */
+export function useSendTo(thing: CanvasThing | undefined, handing: Handing) {
   const [to, setTo] = useState<string>();
-  if (thing?.number === undefined) return children;
+  if (thing?.number === undefined) return { more: undefined, dialog: undefined };
   const back = waiting(thing);
-  return (
+  const more = (
     <>
-      <ContextMenu.Root>
-        <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+      <ContextMenu.Separator className="my-1 border-t border-line" />
+      <ContextMenu.Sub>
+        <ContextMenu.SubTrigger className={entry}>
+          Send to<span aria-hidden="true">›</span>
+        </ContextMenu.SubTrigger>
         <ContextMenu.Portal>
-          <ContextMenu.Content className={panel}>
-            <ContextMenu.Sub>
-              <ContextMenu.SubTrigger className={entry}>
-                Send to<span aria-hidden="true">›</span>
-              </ContextMenu.SubTrigger>
-              <ContextMenu.Portal>
-                <ContextMenu.SubContent className={`${panel} max-h-[70dvh] overflow-y-auto`}>
-                  <Recipients menu={ContextMenu} handing={handing} choose={setTo} />
-                </ContextMenu.SubContent>
-              </ContextMenu.Portal>
-            </ContextMenu.Sub>
-            {back && (
-              <ContextMenu.Item
-                className={entry}
-                onSelect={() => void handing.withdraw(back.order)}
-              >
-                Take back from {called(handing.recipients, back.to)}
-              </ContextMenu.Item>
-            )}
-          </ContextMenu.Content>
+          <ContextMenu.SubContent className={`${panel} max-h-[70dvh] overflow-y-auto`}>
+            <Recipients menu={ContextMenu} handing={handing} choose={setTo} />
+          </ContextMenu.SubContent>
         </ContextMenu.Portal>
-      </ContextMenu.Root>
-      {to && <SendDialog {...{ thing, to, handing }} close={() => setTo(undefined)} />}
+      </ContextMenu.Sub>
+      {back && (
+        <ContextMenu.Item className={entry} onSelect={() => void handing.withdraw(back.order)}>
+          Take back from {called(handing.recipients, back.to)}
+        </ContextMenu.Item>
+      )}
     </>
   );
+  const dialog = to && <SendDialog {...{ thing, to, handing }} close={() => setTo(undefined)} />;
+  return { more, dialog };
 }
 
 /** "Send to" as a key of a card. */

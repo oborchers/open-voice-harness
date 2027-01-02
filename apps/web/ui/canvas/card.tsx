@@ -5,7 +5,7 @@ import { cn } from '../cn';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
 import { Details, facts } from './facts';
-import { Piece, useHandle } from './parts';
+import { Piece, useLay } from './parts';
 import { Refs } from './refs';
 import {
   answerWords,
@@ -25,18 +25,18 @@ type Series = { title: string; at: number; of: number } | undefined;
 function Facts({ decision, series, now }: { decision: Decision; series: Series; now: number }) {
   const { topic, deadline } = decision.content;
   const late = overdue(decision, now);
-  // On the workbench this line is what the question is taken up by.
-  const { handle } = useHandle();
+  // On the workbench the head of the window names the number and the topic.
+  const headed = !!useLay();
   return (
-    <p {...handle} className="flex flex-wrap gap-x-2 text-sm text-muted">
+    <p className="flex flex-wrap gap-x-2 text-sm text-muted">
       {series && (
         <span>
           {series.title} · {series.at} of {series.of}
         </span>
       )}
-      {decision.number && <span>No. {decision.number}</span>}
+      {!headed && decision.number && <span>No. {decision.number}</span>}
       <span>{senderName(decision)}</span>
-      {topic && <span>{topic}</span>}
+      {!headed && topic && <span>{topic}</span>}
       {deadline && (
         <span className={late ? 'font-semibold text-bad' : undefined}>
           {late ? 'Overdue since' : 'Due'} {stamp(deadline)}
@@ -153,8 +153,10 @@ export function Basis({
 }) {
   const { report } = decision;
   const { context, details = [], approval } = decision.content;
+  // On the workbench the parts are windows on the surface, so nothing lies between.
+  const on = !!useLay();
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className={on ? 'contents' : 'flex min-w-0 flex-col gap-4'}>
       {report && (
         <Piece id="reply" name="Reply">
           <p className="rounded-2xl bg-soft px-3 py-2 text-base break-words whitespace-pre-wrap">
@@ -178,7 +180,13 @@ export function Basis({
         </Piece>
       )}
       {/* Side by side; a part that needs more room than its share has a row of its own. */}
-      <div className="flex flex-wrap items-start gap-3 empty:hidden [&>*]:max-w-full [&>*]:flex-[1_1_18rem]">
+      <div
+        className={
+          on
+            ? 'contents'
+            : 'flex flex-wrap items-start gap-3 empty:hidden [&>*]:max-w-full [&>*]:flex-[1_1_18rem]'
+        }
+      >
         <Refs refs={referenced(decision.content)} {...{ ports, inCall, open }} />
       </div>
     </div>
