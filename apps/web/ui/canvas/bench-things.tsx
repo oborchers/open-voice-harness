@@ -63,7 +63,7 @@ function Ground({ bench }: { bench: Bench }) {
         {bench.loaded && !bench.windows.length && (
           <p className="bench-empty">
             <strong>The workbench is clear.</strong>
-            Drag things here from the overview onto “Workbench”.
+            Drag things from the overview onto “Workbench”.
           </p>
         )}
       </div>

@@ -117,7 +117,11 @@ const menu = (target: Element) =>
 const entries = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 async function choose(target: Element, name: string) {
   await menu(target);
-  await run(() => entries().find((one) => one.textContent === name)!.click());
+  await run(() =>
+    entries()
+      .find((one) => one.textContent === name)!
+      .click(),
+  );
 }
 
 const art = (n: number) => `art_0000000000000000000000000${n}`;
@@ -303,9 +307,7 @@ test('a double click, the menu and the arrows do what a drag does', async () => 
     await choose(head(thing(2)), name);
     expect(last(value)).toEqual(command);
   }
-  value.benchItems = [
-    item(2, sheetId, placed(0, 0, 9600, 5400), { title: 'Notes' }),
-  ];
+  value.benchItems = [item(2, sheetId, placed(0, 0, 9600, 5400), { title: 'Notes' })];
   await changed(value);
   await choose(head(thing(2)), 'Restore size');
   expect(last(value)).toEqual({ action: 'tile', item: 2, restore: true });
@@ -319,6 +321,13 @@ test('a key takes a window off, and the surface brings parts back or clears', as
   await view('Workbench');
   await click('Take Notes off the workbench');
   expect(last(value)).toEqual({ action: 'close', item: 2 });
+  const done = () =>
+    [...document.querySelectorAll('[role="status"]')].find((one) =>
+      one.textContent?.startsWith('Notes was taken off.'),
+    );
+  await run(() => done()!.querySelector('button')!.click());
+  expect(last(value)).toEqual({ action: 'undo' });
+  expect(done()).toBeUndefined();
   value.benchItems = [
     { ...lying()[0]!, parts: [piece('facts', 2400, { away: true, title: 'Facts' })] },
   ];

@@ -71,8 +71,7 @@ const frame = (page: Page, name: string) =>
     ? page.locator('[data-part]').filter({ has: part(page, name) })
     : thing(page, name);
 
-const places = (page: Page) =>
-  Promise.all([draftA, draftB].map((name) => box(frame(page, name))));
+const places = (page: Page) => Promise.all([draftA, draftB].map((name) => box(frame(page, name))));
 
 const near = (value: number, expected: number) =>
   expect(Math.abs(value - expected)).toBeLessThanOrEqual(1.5);
@@ -157,7 +156,13 @@ async function arrange(page: Page) {
 
   // Against the right side of the stage, across the other page, which keeps no pointer.
   const stage = await box(page.locator('[data-surface]'));
-  await drag(page, head(page, draftA), stage.x + stage.width - 4, stage.y + stage.height / 2, false);
+  await drag(
+    page,
+    head(page, draftA),
+    stage.x + stage.width - 4,
+    stage.y + stage.height / 2,
+    false,
+  );
   await page.locator('[data-zone="right"]').waitFor();
   await settled(page, () => page.mouse.up());
   const half = await box(frame(page, draftA));

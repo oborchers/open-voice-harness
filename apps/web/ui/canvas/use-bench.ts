@@ -120,6 +120,8 @@ export function useBench(ports: Ports, enabled: boolean) {
   const { held, hold } = useHeld();
   const [zone, setZone] = useState<Zone>();
   const [laying, setLaying] = useState<string>();
+  /** What the user last did that can hide something, until they take it back. */
+  const [done, setDone] = useState<string>();
   const lying = benchOf(query.data);
   const windows = lying.windows.map((one) => ({ ...one, rect: held[one.key] ?? one.rect }));
 
@@ -145,15 +147,23 @@ export function useBench(ports: Ports, enabled: boolean) {
       apply(window, rect, { action: 'move', ...target(window), x: rect.x, y: rect.y }),
     resize: (window: BenchWindow, rect: Rect) =>
       apply(window, rect, { action: 'resize', ...target(window), w: rect.w, h: rect.h }),
-    tile: (window: BenchWindow, rect: Rect, named: Zone) =>
-      apply(window, rect, { action: 'tile', ...target(window), zone: named }),
+    done,
+    tile: (window: BenchWindow, rect: Rect, named: Zone) => {
+      setDone(`${window.title} fills part of the surface.`);
+      return apply(window, rect, { action: 'tile', ...target(window), zone: named });
+    },
     restore: (window: BenchWindow) =>
       void send({ action: 'tile', ...target(window), restore: true }),
     raise: (window: BenchWindow) => void send({ action: 'raise', ...target(window) }),
-    close: (window: BenchWindow) => void send({ action: 'close', ...target(window) }),
+    close: (window: BenchWindow) => {
+      setDone(`${window.title} was taken off.`);
+      void send({ action: 'close', ...target(window) });
+    },
     closeAll: () => {
       const [first, ...more] = windows.filter(({ part }) => !part).map(({ item }) => item);
-      if (first !== undefined) void send({ action: 'close', items: [first, ...more] });
+      if (first === undefined) return;
+      setDone('The workbench was cleared.');
+      void send({ action: 'close', items: [first, ...more] });
     },
     bringBack: ({ item, part }: Away) => void send({ action: 'open', item, part }),
     /** Lays something there, with `at` where it was let go. */
@@ -162,9 +172,15 @@ export function useBench(ports: Ports, enabled: boolean) {
       await send({ action: 'open', ref, ...at });
       setLaying(undefined);
     },
-    tidy: () => void send({ action: 'tidy' }),
+    tidy: () => {
+      setDone('Tidied up.');
+      void send({ action: 'tidy' });
+    },
     /** Takes back the latest change, with `by` the latest of that sender. */
-    undo: (by?: string) => void send({ action: 'undo', ...(by && { by }) }),
+    undo: (by?: string) => {
+      setDone(undefined);
+      void send({ action: 'undo', ...(by && { by }) });
+    },
   };
 }
 export type Bench = ReturnType<typeof useBench>;

@@ -952,6 +952,15 @@
 .bench-head .win-number {
   font-size: 0.8125rem;
 }
+/* The number of the question reads as in the overview: it waits. */
+[data-part='question'] .win-number {
+  background: var(--ink);
+  color: var(--bg);
+}
+/* What another brought or moved stands out until it is taken back or moved by hand. */
+.bench-piece:has(> .bench-by) {
+  border-color: var(--ink);
+}
 /* What arrives late scrolls in its own window and moves nothing else. */
 .bench-piece > .bench-body {
   min-height: 0;
@@ -1029,9 +1038,9 @@
 .bench-zone {
   position: absolute;
   z-index: 10000;
-  border: 2px solid var(--accent);
+  border: 2px solid color-mix(in srgb, var(--ink) 45%, transparent);
   border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
   pointer-events: none;
 }
 .bench-zone[data-preview] {
@@ -1088,6 +1097,10 @@
   border-bottom: 2px solid var(--muted);
   border-bottom-right-radius: 3px;
   content: '';
+  opacity: 0;
+}
+.bench-piece:is(:hover, :focus-within) > .bench-grip::after {
+  opacity: 1;
 }
 :root[data-dragging] {
   -webkit-user-select: none;

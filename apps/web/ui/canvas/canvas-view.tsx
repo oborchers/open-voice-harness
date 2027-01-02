@@ -96,6 +96,24 @@ function toBench({ narrow, answers }: CanvasViewProps, bench: Bench): ToBench | 
   return { shown, show, lay: (ref) => void bench.lay(ref), question };
 }
 
+/** What was just done on the workbench, with the way back beside it. */
+function Done({ bench, at }: { bench: Bench; at: string }) {
+  if (at !== 'bench' || !bench.done) return null;
+  return (
+    <p role="status" className="ml-auto flex min-w-0 items-center gap-3 text-sm">
+      <span className="truncate">{bench.done}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="font-semibold underline"
+        onClick={() => bench.undo()}
+      >
+        Undo
+      </Button>
+    </p>
+  );
+}
+
 /** The stack opens cards by their ID, and an edition of a series lies there under its name. */
 const cardOf = (stack: Stack, ref: string | undefined) =>
   stack.all.find((one) => tileId(one) === ref)?.id;
@@ -132,10 +150,10 @@ function Header(
     travelling: Travel;
     counter: ReactNode;
     work: ReactNode;
-    lying: number;
+    bench: Bench;
   },
 ) {
-  const { narrow, leave, travelling, counter, work, lying } = props;
+  const { narrow, leave, travelling, counter, work, bench } = props;
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-2 px-2">
       <Button variant="ghost" size="sm" className="h-11 px-2" onClick={leave}>
@@ -145,7 +163,8 @@ function Header(
       <h1 className="sr-only">Canvas</h1>
       {narrow && counter}
       {work}
-      {!narrow && <DistanceSwitch travel={travelling} lying={lying} />}
+      <Done bench={bench} at={travelling.at} />
+      {!narrow && <DistanceSwitch travel={travelling} lying={bench.windows.length} />}
     </header>
   );
 }
@@ -183,7 +202,7 @@ export function CanvasView(props: CanvasViewProps) {
       ref={canvas}
       className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink"
     >
-      <Header {...props} {...{ stack, travelling, counter, work }} lying={bench.windows.length} />
+      <Header {...props} {...{ stack, travelling, counter, work, bench }} />
       {status}
       <div className="flex min-h-0 flex-1">
         {!narrow && (

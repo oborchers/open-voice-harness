@@ -52,17 +52,23 @@ const question = (shown: Travelling['shown']) =>
     ? shown
     : undefined;
 
-/** Card and workbench: the two looks from close by. */
-function close({ stack, far, bench, shown }: Travelling, to: 'card' | 'bench') {
-  const onCard = !far.look && !bench?.shown;
+/**
+ * A card that the user went to takes its question along to the workbench. The card that just
+ * stood there, as after a reload, leaves the workbench as it was.
+ */
+function takeAlong({ stack, far, bench, shown }: Travelling) {
   const asked = stack.listed ? undefined : question(shown);
-  // A card that the user went to takes its question along. The card that just stood there, as
-  // after a reload, leaves the workbench as it was.
-  if (to === 'bench' && onCard && asked && (stack.asked || !bench?.question))
-    bench?.lay(tileId(asked));
+  const onCard = !far.look && !bench?.shown;
+  if (onCard && asked && (stack.asked || !bench?.question)) bench?.lay(tileId(asked));
+  stack.list(false);
+}
+
+/** Card and workbench: the two looks from close by. */
+function close(travelling: Travelling, to: 'card' | 'bench') {
+  const { stack, far, bench } = travelling;
+  if (to === 'bench') takeAlong(travelling);
   // And back: the card is of the question that was worked on.
-  if (to === 'card' && bench?.shown && !far.look && bench.question) stack.open(bench.question);
-  if (to === 'bench') stack.list(false);
+  else if (bench?.shown && !far.look && bench.question) stack.open(bench.question);
   bench?.show(to === 'bench');
   far.ride(undefined);
 }
