@@ -178,6 +178,29 @@ test('undo of a closing after a change of topic brings the item back into a gap'
   expect([of(id).topic, at(id)]).toEqual(['Garden', place(32, 0)]);
 });
 
+test('tiles after a change of topic have a history of their own', () => {
+  const { put, run, at } = home();
+  const id = put('a', { topic: 'Kitchen' });
+  run({ action: 'tile', item: 1, zone: 'left' }, user);
+  put('a', { topic: 'Garden' });
+  const here = at(id);
+  run({ action: 'tile', item: 1, zone: 'right' }, user);
+  expect(run({ action: 'tile', item: 1, restore: true }, user).conflicts).toBeUndefined();
+  expect(at(id)).toEqual(here);
+});
+
+test('undo of shelving after a change of topic brings the item into a gap', () => {
+  const { put, run, at } = home();
+  const id = put('a', { topic: 'Kitchen' });
+  put('b', { topic: 'Garden' });
+  run({ action: 'open', item: 1 }, user);
+  run({ action: 'shelve', item: 1 }, user);
+  put('a', { topic: 'Garden' });
+  const result = run({ action: 'undo' }, user);
+  expect(result.conflicts).toMatchObject([{ property: 'place', number: 1 }]);
+  expect(at(id)).toEqual(place(32, 0));
+});
+
 test('what was answered holds no place and takes a gap when it waits again', () => {
   const { put, answer, reject, run, at, of, list } = home();
   const first = put('a', { topic: 'Kitchen' });

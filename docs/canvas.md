@@ -81,7 +81,8 @@ them in the same command. A text of a conversation gets its place when it is ope
   report it in `conflicts`.
 - **Across topics.** A set moves by the same offset in every topic. `beside` passes over a neighbor of
   another topic and takes a gap. `swap` is refused. `tile` fills a part of one screen page, counted
-  from the row of the item. Nothing goes into the shelf to make room.
+  from the row of the item. `move` goes at most right below the lowest window of the topic.
+  Nothing goes into the shelf to make room.
 
 With `class: "phone"` only
 `list`, `open`, `close`, `pin`, `unpin`, `zoom`, `focus`, `enlarge`, `restore`, `undo` and `redo`

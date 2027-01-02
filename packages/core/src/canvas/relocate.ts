@@ -71,10 +71,8 @@ export function adopt(ports: CanvasPorts, folder: string, now: string): Change[]
   });
 }
 
-/** The folders that have something on their canvas. */
+/** The folders that have something on their canvas, or had it, which undo may bring back. */
 export function canvasFolders(db: DatabasePort): string[] {
-  const rows = db
-    .query('SELECT DISTINCT folder FROM canvas_items WHERE released_at IS NULL')
-    .all() as { folder: string }[];
+  const rows = db.query('SELECT DISTINCT folder FROM canvas_items').all() as { folder: string }[];
   return rows.map(({ folder }) => folder);
 }

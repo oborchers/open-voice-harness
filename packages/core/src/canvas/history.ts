@@ -98,26 +98,25 @@ function shape({ changes }: Logged, id: CanvasItemId) {
 }
 
 /**
- * Place and size of a window from before the tiles that it took one after the other, and the
- * topics that they were in.
+ * Place and size of a window from before the tiles that it took one after the other in one topic.
+ * `foreign` says that the last of them was in another topic than the window is in now.
  */
-export function beforeTiling(db: DatabasePort, folder: string, id: CanvasItemId) {
+export function beforeTiling(db: DatabasePort, folder: string, id: CanvasItemId, topic: string) {
   let found: Partial<Rect> | undefined;
-  const topics = new Set<string>();
+  let foreign = false;
   for (const entry of standing(db, folder, 0).reverse()) {
     const changed = shape(entry, id);
     if (!changed.length) continue;
     const tiled = entry.action === 'tile' && !entry.input.restore;
-    // Given back already, or arranged by hand before the first tile.
-    if (!tiled && (found || entry.input.restore)) break;
+    const elsewhere = changed.some((change) => (change.topic ?? topic) !== topic);
+    // Given back already, arranged by hand before the first tile, or tiled in an earlier topic.
+    if ((found && elsewhere) || (!tiled && (found || entry.input.restore))) break;
     if (!tiled) continue;
     found ??= {};
-    for (const { keys, from, topic } of changed) {
-      [found[keys[0]], found[keys[1]]] = from;
-      if (topic !== undefined) topics.add(topic);
-    }
+    foreign ||= elsewhere;
+    for (const { keys, from } of changed) [found[keys[0]], found[keys[1]]] = from;
   }
-  return found && { place: found, topics };
+  return found && { place: found, foreign };
 }
 
 /** The row that a window stood in before its tiles, if the last change of its place was one. */
@@ -127,23 +126,26 @@ export function tiledRow(db: DatabasePort, folder: string, id: CanvasItemId, top
     .find((entry) => shape(entry, id).length);
   if (latest?.action !== 'tile' || latest.input.restore) return;
   if (shape(latest, id).some((change) => change.topic !== topic)) return;
-  return beforeTiling(db, folder, id)?.place.y;
+  return beforeTiling(db, folder, id, topic)?.place.y;
 }
 
-/** The topic that the log last saw an item in. */
+/** The topic that the log last saw an item in, or with a property that of its last change. */
 export function loggedTopic(
   db: DatabasePort,
   folder: string,
   id: CanvasItemId,
+  property: Change['property'] | null = null,
 ): string | undefined {
   const row = db
     .query(
       `SELECT json_extract(c.value,'$.topic') AS topic
       FROM canvas_commands m, json_each(m.changes) c
       WHERE m.folder=?1 AND instr(m.changes,?2)>0 AND json_extract(c.value,'$.item')=?2
-        AND json_type(c.value,'$.topic')='text' ORDER BY m.seq DESC LIMIT 1`,
+        AND json_type(c.value,'$.topic')='text'
+        AND (?3 IS NULL OR json_extract(c.value,'$.property')=?3)
+      ORDER BY m.seq DESC LIMIT 1`,
     )
-    .get(folder, id) as { topic: string } | null;
+    .get(folder, id, property) as { topic: string } | null;
   return row?.topic;
 }
 

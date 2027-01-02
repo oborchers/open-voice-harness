@@ -109,14 +109,14 @@ function keepInside(items: readonly Item[]): void {
 }
 
 /**
- * An item that came back onto the canvas may still stand where it was in another topic. It takes a
- * gap in its topic now, and the step says so.
+ * An item that came back onto the canvas or out of the shelf may still stand where it was in
+ * another topic. It takes a gap in its topic now, and the step says so.
  */
 function followTopics(ports: CanvasPorts, run: Run): CanvasConflict[] {
   return run.items.flatMap((item) => {
     const { id, number } = item;
-    if (run.before.get(id)!.state !== 'gone' || !run.fields.holds(item)) return [];
-    const was = loggedTopic(ports.db, run.folder, id);
+    if (run.fields.holds(run.before.get(id)!) || !run.fields.holds(item)) return [];
+    const was = loggedTopic(ports.db, run.folder, id, 'place');
     if (was === undefined || was === run.fields.topic(item)) return [];
     run.fields.settle(run.items, item);
     const by = topicMover(ports.db, run.folder, id);

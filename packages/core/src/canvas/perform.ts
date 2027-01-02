@@ -124,12 +124,8 @@ function tiled(ports: CanvasPorts, run: Run): Item {
   const target = one(run);
   const topic = run.fields.topic(target);
   const { id, number } = target;
-  const before = beforeTiling(ports.db, run.folder, id);
   const done = tile(run.items, target, run.command, {
-    before: before && {
-      place: before.place,
-      foreign: [...before.topics].some((was) => was !== topic),
-    },
+    before: beforeTiling(ports.db, run.folder, id, topic),
     row: tiledRow(ports.db, run.folder, id, topic),
   });
   if (done) lift(run, [target]);
