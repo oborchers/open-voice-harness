@@ -27,6 +27,7 @@ export function createItem(ports: CanvasPorts, folder: string, items: Item[], re
     set: null,
     usedAt: ports.clock.now(),
     views: {},
+    parts: {},
   };
   items.push(item);
   return item;
@@ -71,8 +72,10 @@ function open(ports: CanvasPorts, run: Run): Item | undefined {
   return target;
 }
 
+/** What lies on the workbench stays there, so it only leaves the canvas and keeps its number. */
 function close(_: CanvasPorts, run: Run): void {
-  for (const item of several(run)) item.state = 'gone';
+  for (const item of several(run))
+    item.state = item.views.bench?.shelved === false ? 'inbox' : 'gone';
 }
 
 function shelve(_: CanvasPorts, run: Run): void {
@@ -124,7 +127,7 @@ function tiled(ports: CanvasPorts, run: Run): Item {
   const target = one(run);
   const { id, number } = target;
   const done = tile(run.items, target, run.command, {
-    before: beforeTiling(ports.db, run.folder, id),
+    before: beforeTiling(ports.db, run.folder, { id }),
     row: tiledRow(ports.db, run.folder, id),
   });
   if (done) lift(run, [target]);

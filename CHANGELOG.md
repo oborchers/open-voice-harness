@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### A workbench that the server keeps
+
+- The canvas has a second surface, the workbench: one free area of the working folder for a question with its parts and for anything from any topic beside it. Agents reach it with `class: "bench"` over MCP and REST. See [canvas](docs/canvas.md#workbench).
+- At most one question lies there. The next one replaces it, an answered one disappears, and what you laid beside it stays. A question that comes back lies as you arranged it.
+- What somebody placed never moves by itself. Something new takes a gap, and only `tidy` arranges everything. A window that a sender moved or brought names it, and `undo` takes it back.
+- API: `class` takes `bench`, `part` names a part of a question, a listed item has `parts`, and a window of the workbench has `by`.
+- The database moves to schema 23 at the first start and keeps every place. OVH saves a backup beside it first. An older release does not open the upgraded database.
+- The page does not draw this surface yet.
+
 ### See everything from afar and ride there
 
 - On a large screen the switch at the top right names three places: "Overview", "Card" and "Workbench". In the overview the sidebar chooses everything, an area or a topic. Two fingers on a trackpad ride through all of them, step by step.

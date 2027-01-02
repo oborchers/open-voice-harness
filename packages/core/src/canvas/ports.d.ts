@@ -20,6 +20,13 @@ export interface CanvasSubject {
   settled?: boolean | undefined;
 }
 
+/** One window that belongs to a question, with the name that a model says for it. */
+export interface QuestionPartTitle {
+  part: string;
+  title: string;
+  letter?: string | undefined;
+}
+
 export interface CanvasPorts {
   db: DatabasePort;
   clock: Clock;
@@ -31,6 +38,8 @@ export interface CanvasPorts {
   subject(folder: string, ref: string): CanvasSubject | undefined;
   /** The topics of decisions and sheets with their areas, in the order in which they were made. */
   topics(folder: string): { topic: string; area?: string | null }[];
+  /** The parts of the question that a reference names now. Empty for anything else. */
+  parts(folder: string, ref: string): QuestionPartTitle[];
   /** When the running call of the folder began. A number freed since then is not given again. */
   callSince(folder: string): string | undefined;
 }

@@ -14,6 +14,7 @@ import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
 import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
+import { canvasParts } from './canvas-parts';
 import { canvasSubject, decisionLine, folderTopics } from './canvas-subjects';
 import { Desk } from './desk';
 
@@ -53,6 +54,7 @@ export class Workspace {
       announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
       subject: (folder, ref) => canvasSubject(db, folder, ref),
       topics: (folder) => folderTopics(db, folder),
+      parts: canvasParts(db, (folder, id) => this.decisions.get(folder, id)),
       callSince: (folder) => this.callSince(folder),
     });
     this.decisions = new Decisions({

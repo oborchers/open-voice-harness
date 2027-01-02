@@ -28,7 +28,10 @@ function placed({ items, screen, fields }: Presentation, item: Item) {
 }
 
 const views = (item: Item): CanvasView[] =>
-  Object.entries(item.views).map(([screen, view]) => ({ class: screen as CanvasClass, ...view }));
+  Object.entries(item.views).map(([screen, { hand: _, ...view }]) => ({
+    class: screen as CanvasClass,
+    ...view,
+  }));
 
 /** The topic of an item, and its area: its own, else the one its topic was last used with. */
 function subjectOf({ fields, topics }: Presentation, { ref }: Item) {
@@ -37,7 +40,8 @@ function subjectOf({ fields, topics }: Presentation, { ref }: Item) {
   return { ...(topic && { topic }), ...(shared && { area: shared }) };
 }
 
-export function present(context: Presentation, item: Item): CanvasItem {
+/** An item without what says where it stands, which each surface adds for itself. */
+export function presentItem(context: Presentation, item: Item): CanvasItem {
   const subject = context.fields.subject(item.ref);
   const kind = subject?.kind ?? 'artifact';
   return {
@@ -54,10 +58,14 @@ export function present(context: Presentation, item: Item): CanvasItem {
     pinned: item.pinned,
     ...(item.set !== null && { set: item.set }),
     ...(context.selected === item.id && { selected: true }),
-    ...placed(context, item),
     views: views(item),
   };
 }
+
+export const present = (context: Presentation, item: Item): CanvasItem => ({
+  ...presentItem(context, item),
+  ...placed(context, item),
+});
 
 /** What is settled is out of sight and counts nowhere. */
 export function counts({ items, screen, fields }: Presentation) {

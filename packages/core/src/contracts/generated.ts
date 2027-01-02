@@ -1004,12 +1004,12 @@ export type StreamEvent = Event | FolderEvent;
  */
 export type CanvasItemRef = number | string;
 /**
- * The kind of screen that a place and size belong to.
+ * Where a place and size belong: a kind of screen, or the workbench.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CanvasClass".
  */
-export type CanvasClass = "desk" | "phone";
+export type CanvasClass = "desk" | "phone" | "bench";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "DecisionForm".
@@ -8237,15 +8237,19 @@ export interface CanvasCommand {
    */
   ref?: string;
   /**
-   * With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. Omit without a neighbor.
+   * With class bench: the part of a question to act on, as list names it, such as facts or an art_ ID. Omit for the window of the item itself.
+   */
+  part?: string;
+  /**
+   * With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. On the workbench there are no topics. Omit without a neighbor.
    */
   beside?: CanvasItemRef;
   /**
-   * With move: column of the left edge in the topic, from 0 to 95. Omit with edge or beside.
+   * With move: column of the left edge in the topic, from 0 to 95. On the workbench from 0 to 9599, also with open. Omit with edge or beside.
    */
   x?: number;
   /**
-   * With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. Omit with edge or beside.
+   * With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. On the workbench from 0 to 5399, also with open. Omit with edge or beside.
    */
   y?: number;
   /**
@@ -8253,7 +8257,7 @@ export interface CanvasCommand {
    */
   edge?: "left" | "right" | "top" | "bottom";
   /**
-   * With tile: the part of one screen page of the topic to fill, counted from the row of the item. Omit with restore.
+   * With tile: the part of one screen page to fill, on the canvas counted from the row of the item in its topic. Omit with restore.
    */
   zone?:
     | "left"
@@ -8273,11 +8277,11 @@ export interface CanvasCommand {
     | "all"
     | "center";
   /**
-   * With resize: width in columns, at least 12. Omit with scale or fit.
+   * With resize: width in columns, at least 12, on the workbench from 1200 to 9600. Omit with scale or fit.
    */
   w?: number;
   /**
-   * With resize: height in rows, at least 8. Omit with scale or fit.
+   * With resize: height in rows, at least 8, on the workbench from 800 to 5400. Omit with scale or fit.
    */
   h?: number;
   /**
@@ -8285,7 +8289,7 @@ export interface CanvasCommand {
    */
   scale?: number;
   /**
-   * With resize: measured height of the content in rows; the window takes it at its width. Omit with w, h and scale.
+   * With resize: measured height of the content in rows, on the workbench in its units; the window takes it at its width. Omit with w, h and scale.
    */
   fit?: number;
   /**
@@ -8341,7 +8345,7 @@ export interface CanvasCommand {
    */
   after?: string;
   /**
-   * The screen kind that places and sizes are meant for. Omit for desk.
+   * Where the command acts: desk, phone or bench, the workbench. Omit for desk.
    */
   class?: CanvasClass;
   /**
@@ -8379,9 +8383,56 @@ export interface CanvasView {
    */
   folded: boolean;
   /**
+   * On the workbench: the sender that last placed or changed the window. Absent when the user or OVH did.
+   */
+  by?: string;
+  /**
    * Size of the content in percent.
    */
   zoom: number;
+}
+/**
+ * A window of the workbench that belongs to the question beside it. It has no number: name it by item and part.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasPart".
+ */
+export interface CanvasPart {
+  /**
+   * reply, facts, context, approval or the ID of what the question refers to.
+   */
+  part: string;
+  title: string;
+  /**
+   * The letter of the option that shows this, such as A. Absent for other parts.
+   */
+  letter?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  /**
+   * The user or a sender took it off the workbench; open brings it back.
+   */
+  away: boolean;
+  /**
+   * Only the head is shown.
+   */
+  folded: boolean;
+  zoom: number;
+  /**
+   * Place in words, such as top left. Absent while it is away.
+   */
+  where?: string;
+  /**
+   * Size in words. Absent while it is away.
+   */
+  size?: "small" | "medium" | "large";
+  /**
+   * The sender that last placed or changed it. Absent when the user or OVH did.
+   */
+  by?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -8447,6 +8498,10 @@ export interface CanvasItem {
    * The item that the user last clicked, opened or changed. Absent for others.
    */
   selected?: true;
+  /**
+   * With class bench: what the question on the workbench rests on, each a window of its own. Absent for other items.
+   */
+  parts?: CanvasPart[];
   views: CanvasView[];
 }
 /**
@@ -8458,6 +8513,10 @@ export interface CanvasItem {
 export interface CanvasConflict {
   item: CanvasItemId;
   number?: number;
+  /**
+   * The part of a question on the workbench. Absent for the item itself.
+   */
+  part?: string;
   property: "on_canvas" | "place" | "size" | "layer" | "shelved" | "folded" | "pinned" | "zoom" | "set";
   /**
    * Who changed the property later, or moved the item to another topic.

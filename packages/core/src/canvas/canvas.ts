@@ -1,5 +1,7 @@
-import type { CanvasClass, CanvasCommand, CanvasResult } from '../contracts';
+import type { CanvasClass, CanvasCommand, CanvasItem, CanvasResult } from '../contracts';
 import { InputError, topicsInUse } from '../contracts';
+import { benchOf, performOnBench } from './bench-commands';
+import { presentBench } from './bench-present';
 import { Fields } from './fields';
 import { forgetItem, loggedTopic } from './history';
 import { itemNumber, loadItems, releaseItems, renameItem, saveItem, type Item } from './items';
@@ -29,7 +31,9 @@ const onPhone: readonly CanvasCommand['action'][] = [
 ];
 
 const shownOnScreen = (item: Item, screen: CanvasClass) =>
-  item.state === 'canvas' && !item.views[screen]?.shelved;
+  screen === 'bench'
+    ? item.views.bench?.shelved === false
+    : item.state === 'canvas' && !item.views[screen]?.shelved;
 
 /** Things on the canvas of a working folder, their arrangement and the log of its commands. */
 export class Canvas {
@@ -85,13 +89,30 @@ export class Canvas {
       const item = items.find((one) => one.ref === ref);
       if (!item) return;
       const moved = relocate(this.ports, folder, { items, item }, back);
-      if (!moved) return;
       const time = this.ports.clock.now();
-      saveItem(this.ports.db, folder, item, time);
       const { principal, name = principal } = sender;
       const author = { principal, name, user: false };
-      this.record(folder, [item.id], { time, author, ...moved });
+      if (moved) {
+        saveItem(this.ports.db, folder, item, time);
+        this.record(folder, [item.id], { time, author, ...moved });
+      }
+      this.layNewParts(folder, { time, author });
     });
+  }
+
+  /** What the question on the workbench has gained takes its place there. */
+  private layNewParts(folder: string, { time, author }: Pick<Entry, 'time' | 'author'>): void {
+    const run = this.load(folder, author, { action: 'open', class: 'bench' });
+    benchOf(this.ports, run).placeNew();
+    const changes = run.items.flatMap((item) => changesOf(run.before.get(item.id), item));
+    if (!changes.length) return;
+    const changed = new Set(changes.map(({ item }) => item));
+    this.save(
+      run,
+      run.items.filter((item) => changed.has(item.id)),
+    );
+    const entry = { time, author, action: 'receive', input: { class: 'bench' }, changes };
+    this.record(folder, [...changed], entry);
   }
 
   /** Once at the start: brings what an earlier version stored into the fields of the topics. */
@@ -187,18 +208,24 @@ export class Canvas {
     if (action === 'list') return this.list(folder, caller, command);
     const run = this.load(folder, caller, command);
     if (isView(action)) {
+      if (run.screen === 'bench')
+        throw new InputError(`${action} is not available on the workbench`);
       const target = presentView(this.ports, run, action);
       return this.result(run, target ? [target] : []);
     }
     return this.apply(run, caller);
   }
 
+  /** A step through the history, or a command on the surface that it names. */
+  private act(run: Run): { target?: Item | undefined; step?: Step | undefined } {
+    if (isStep(run.command.action)) return { step: takeBack(this.ports, run) };
+    const act = run.screen === 'bench' ? performOnBench : perform;
+    return { target: act(this.ports, run) };
+  }
+
   private apply(run: Run, caller: CanvasCaller): CanvasResult {
     const { command } = run;
-    let target: Item | undefined;
-    let step: Step | undefined;
-    if (isStep(command.action)) step = takeBack(this.ports, run);
-    else target = perform(this.ports, run);
+    const { target, step } = this.act(run);
     if (target) target.usedAt = run.now;
     const changes = run.items.flatMap((item) =>
       changesOf(run.before.get(item.id), item).map((change) => ({
@@ -239,11 +266,20 @@ export class Canvas {
 
   private result(run: Run, items: readonly Item[]): CanvasResult {
     const context = this.presentation(run);
+    const seq = latestSeq(this.ports.db, run.folder);
+    if (run.screen === 'bench') return { seq, items: this.benchItems(run, items) };
     return {
-      seq: latestSeq(this.ports.db, run.folder),
+      seq,
       items: items.map((item) => present(context, item)),
       counts: counts({ ...context, items: run.items.filter((item) => item.state !== 'gone') }),
     };
+  }
+
+  private benchItems(run: Run, items: readonly Item[]): CanvasItem[] {
+    const bench = benchOf(this.ports, run);
+    const parts = (ref: string) => this.ports.parts(run.folder, ref);
+    const own = { db: this.ports.db, folder: run.folder, bench, parts };
+    return presentBench({ ...this.presentation(run), ...own }, items);
   }
 
   private presentation({ folder, items, screen, fields }: Run) {
@@ -260,7 +296,15 @@ export class Canvas {
   private list(folder: string, caller: CanvasCaller, command: CanvasCommand): CanvasResult {
     const run = this.load(folder, caller, command);
     const context = this.presentation(run);
-    const ordered = [...run.items].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+    const bench = run.screen === 'bench';
+    // The workbench lists what lies on it, and with since also what left it.
+    const windows = bench ? benchOf(this.ports, run).windows() : [];
+    const lying = new Set(windows.map(({ item }) => item));
+    const ordered = [...run.items]
+      .filter((item) => !bench || command.since !== undefined || lying.has(item))
+      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+    const shown = (items: readonly Item[]) =>
+      bench ? this.benchItems(run, items) : items.map((item) => present(context, item));
     const result = {
       seq: latestSeq(this.ports.db, folder),
       counts: counts(context),
@@ -274,17 +318,20 @@ export class Canvas {
       const page = rest.slice(0, pageSize);
       return {
         ...result,
-        items: page.map((item) => present(context, item)),
+        items: shown(page),
         ...(rest.length > pageSize && { next: String(page.at(-1)!.number) }),
       };
     }
     const after = Math.max(command.since, Number(command.after ?? 0));
-    const found = changesByOthers(this.ports.db, folder, after, run.author, pageSize + 1);
+    const found = changesByOthers(this.ports.db, folder, after, run.author, {
+      limit: pageSize + 1,
+      bench,
+    });
     const changes = found.slice(0, pageSize);
     const touched = new Set(changes.flatMap(({ items }) => items));
     return {
       ...result,
-      items: ordered.filter(({ id }) => touched.has(id)).map((item) => present(context, item)),
+      items: shown(ordered.filter(({ id }) => touched.has(id))),
       changes,
       ...(found.length > pageSize && { next: String(changes.at(-1)!.seq) }),
     };

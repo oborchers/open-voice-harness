@@ -10,7 +10,7 @@ const half = { w: columns / 2, h: rows / 2 };
 const third = columns / 3;
 const full = (x: number, w: number): Rect => ({ x, y: 0, w, h: rows });
 
-const zones: Record<Exclude<NonNullable<CanvasCommand['zone']>, 'center'>, Rect> = {
+export const zones: Record<Exclude<NonNullable<CanvasCommand['zone']>, 'center'>, Rect> = {
   left: full(0, half.w),
   right: full(half.w, half.w),
   top: { x: 0, y: 0, w: columns, h: half.h },

@@ -23,6 +23,7 @@ import { doctor } from '../../packages/server/src/bootstrap/doctor';
 import { workspaceSettingsPath } from '../../packages/server/src/bootstrap/workspace-settings';
 import type {
   Artifact,
+  CanvasResult,
   CapabilitySettings,
   ConversationArtifacts,
   ConversationPage,
@@ -221,6 +222,38 @@ test('a text of v0.15.0 takes its first look, a change, an undo and a restart', 
   const second = start(options);
   const kept = await read<Artifact>(second.url, `/v1/artifacts/${text!.id}`);
   expect(kept.data).toMatchObject({ text: 'Grey tiles.', revision: 3, seenRevision: 1 });
+});
+
+test('a text of v0.15.0 lies on the workbench and stays there after a restart', async () => {
+  const options = installation(filesOf('', 'gpt'));
+  const db = new Database(join(options.home, 'state/runtime.sqlite'), { strict: true });
+  const { id: session } = db.query('SELECT id FROM sessions').get() as { id: string };
+  const [text] = JSON.parse(released('work.json')) as { id: string }[];
+  db.query('INSERT INTO records(id,session_id,value) VALUES(?,?,?)').run(
+    text!.id,
+    session,
+    JSON.stringify({ ...text, sessionId: session }),
+  );
+  db.close();
+  const first = start(options);
+  const post = async (url: string, path: string, body: object, method = 'POST') => {
+    const response = await fetch(new URL(path, url), {
+      method,
+      headers: { Origin: new URL(url).origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(200);
+    return (await response.json()) as CanvasResult;
+  };
+  await post(first.url, '/v1/settings/canvas', { enabled: true }, 'PUT');
+  const command = { action: 'open', class: 'bench', ref: text!.id, x: 100, y: 200 };
+  await post(first.url, '/v1/canvas/commands', command);
+  first.close();
+  const second = start(options);
+  const kept = await read<CanvasResult>(second.url, '/v1/canvas?class=bench');
+  expect(kept.items).toMatchObject([
+    { ref: text!.id, views: [{ class: 'bench', x: 100, y: 200 }] },
+  ]);
 });
 
 for (const provider of providers)

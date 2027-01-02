@@ -3,7 +3,7 @@ export const canvasTools = [
   {
     name: 'canvas',
     description:
-      "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored.",
+      "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored. With class bench the command acts on the workbench, one free surface of the working folder beside the topics: open lays any item there, and for a question also its parts, which list names with part and, for options, their letter; close only clears it from there. At most one question lies on it. There open, close, move, resize, tile, raise, lower, zoom, tidy, undo and redo work, and places are 9600 wide and 5400 high.",
     inputSchema: {
       description: 'One command for the canvas. Hand, MCP, REST and voice send the same shape.',
       type: 'object',
@@ -82,9 +82,16 @@ export const canvasTools = [
           minLength: 1,
           maxLength: 401,
         },
+        part: {
+          type: 'string',
+          description:
+            'With class bench: the part of a question to act on, as list names it, such as facts or an art_ ID. Omit for the window of the item itself.',
+          minLength: 1,
+          maxLength: 80,
+        },
         beside: {
           description:
-            'With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. Omit without a neighbor.',
+            'With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. On the workbench there are no topics. Omit without a neighbor.',
           anyOf: [
             { type: 'integer', minimum: 1 },
             { type: 'string', minLength: 1 },
@@ -93,13 +100,13 @@ export const canvasTools = [
         x: {
           type: 'integer',
           description:
-            'With move: column of the left edge in the topic, from 0 to 95. Omit with edge or beside.',
+            'With move: column of the left edge in the topic, from 0 to 95. On the workbench from 0 to 9599, also with open. Omit with edge or beside.',
           minimum: 0,
         },
         y: {
           type: 'integer',
           description:
-            'With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. Omit with edge or beside.',
+            'With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. On the workbench from 0 to 5399, also with open. Omit with edge or beside.',
           minimum: 0,
         },
         edge: {
@@ -128,16 +135,18 @@ export const canvasTools = [
             'center',
           ],
           description:
-            'With tile: the part of one screen page of the topic to fill, counted from the row of the item. Omit with restore.',
+            'With tile: the part of one screen page to fill, on the canvas counted from the row of the item in its topic. Omit with restore.',
         },
         w: {
           type: 'integer',
-          description: 'With resize: width in columns, at least 12. Omit with scale or fit.',
+          description:
+            'With resize: width in columns, at least 12, on the workbench from 1200 to 9600. Omit with scale or fit.',
           minimum: 1,
         },
         h: {
           type: 'integer',
-          description: 'With resize: height in rows, at least 8. Omit with scale or fit.',
+          description:
+            'With resize: height in rows, at least 8, on the workbench from 800 to 5400. Omit with scale or fit.',
           minimum: 1,
         },
         scale: {
@@ -150,7 +159,7 @@ export const canvasTools = [
           type: 'integer',
           minimum: 1,
           description:
-            'With resize: measured height of the content in rows; the window takes it at its width. Omit with w, h and scale.',
+            'With resize: measured height of the content in rows, on the workbench in its units; the window takes it at its width. Omit with w, h and scale.',
         },
         others: {
           const: true,
@@ -230,8 +239,9 @@ export const canvasTools = [
         },
         class: {
           type: 'string',
-          enum: ['desk', 'phone'],
-          description: 'The screen kind that places and sizes are meant for. Omit for desk.',
+          enum: ['desk', 'phone', 'bench'],
+          description:
+            'Where the command acts: desk, phone or bench, the workbench. Omit for desk.',
         },
         sender: {
           type: 'string',

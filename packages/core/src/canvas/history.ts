@@ -18,6 +18,9 @@ export interface Logged {
 const arranging = "action NOT IN ('receive','topic','undo','redo') AND changes<>'[]'";
 const columns = 'seq,author,action,input,changes';
 
+/** The workbench has a history of its own beside that of the canvas, so each takes back its own. */
+const onSurface = "(coalesce(json_extract(input,'$.class'),'desk')='bench')=?";
+
 type Row = Record<'author' | 'action' | 'input' | 'changes', string> & { seq: number };
 
 const logged = (row: Row): Logged => ({
@@ -28,25 +31,37 @@ const logged = (row: Row): Logged => ({
   changes: JSON.parse(row.changes) as Change[],
 });
 
+/** Which log of a folder: that of the workbench or that of the canvas. */
+export interface History {
+  folder: string;
+  bench: boolean;
+}
+
 /** The commands after a sequence that still stand, oldest first. */
-export function standing(db: DatabasePort, folder: string, after: number): Logged[] {
+export function standing(db: DatabasePort, { folder, bench }: History, after: number): Logged[] {
   const rows = db
     .query(
       `SELECT ${columns} FROM canvas_commands
-      WHERE folder=? AND seq>? AND undone_by IS NULL AND ${arranging} ORDER BY seq`,
+      WHERE folder=? AND seq>? AND undone_by IS NULL AND ${arranging} AND ${onSurface}
+      ORDER BY seq`,
     )
-    .all(folder, after) as Row[];
+    .all(folder, after, Number(bench)) as Row[];
   return rows.map(logged);
 }
 
 /** The latest command that still stands, of one author or of anyone. */
-export function lastStanding(db: DatabasePort, folder: string, by?: string): number | undefined {
+export function lastStanding(
+  db: DatabasePort,
+  { folder, bench }: History,
+  by?: string,
+): number | undefined {
   const row = db
     .query(
-      `SELECT seq FROM canvas_commands WHERE folder=?1 AND undone_by IS NULL AND ${arranging}
-        AND (?2 IS NULL OR json_extract(author,'$.name')=?2) ORDER BY seq DESC LIMIT 1`,
+      `SELECT seq FROM canvas_commands WHERE folder=? AND undone_by IS NULL AND ${arranging}
+        AND ${onSurface} AND json_extract(author,'$.name')=coalesce(?,json_extract(author,'$.name'))
+      ORDER BY seq DESC LIMIT 1`,
     )
-    .get(folder, by ?? null) as { seq: number } | null;
+    .get(folder, Number(bench), by ?? null) as { seq: number } | null;
   return row?.seq;
 }
 
@@ -54,16 +69,16 @@ export function lastStanding(db: DatabasePort, folder: string, by?: string): num
  * The latest undo that can be redone: nothing was arranged since. One that changed nothing counts
  * too, or redo would reach past it to an older undo.
  */
-export function redoable(db: DatabasePort, folder: string): Logged | undefined {
+export function redoable(db: DatabasePort, { folder, bench }: History): Logged | undefined {
   const row = db
     .query(
       `SELECT ${columns} FROM canvas_commands u
-      WHERE folder=?1 AND action='undo' AND undone_by IS NULL
+      WHERE folder=?1 AND action='undo' AND undone_by IS NULL AND ${onSurface.replace('?', '?2')}
         AND NOT EXISTS (SELECT 1 FROM canvas_commands
-          WHERE folder=?1 AND seq>u.seq AND ${arranging})
+          WHERE folder=?1 AND seq>u.seq AND ${arranging} AND ${onSurface.replace('?', '?2')})
       ORDER BY seq DESC LIMIT 1`,
     )
-    .get(folder) as Row | null;
+    .get(folder, Number(bench)) as Row | null;
   return row ? logged(row) : undefined;
 }
 
@@ -89,10 +104,21 @@ export function forgetItem(db: DatabasePort, folder: string, id: CanvasItemId): 
 
 const rectKeys = { place: ['x', 'y'], size: ['w', 'h'] } as const;
 
-function shape({ changes }: Logged, id: CanvasItemId) {
-  return changes.flatMap(({ item, class: screen, property, from }) => {
-    if (item !== id || screen !== 'desk' || (property !== 'place' && property !== 'size'))
-      return [];
+/** A window of an item: on the desk, or with a part on the workbench, '' for the item itself. */
+export interface Window {
+  id: CanvasItemId;
+  part?: string | undefined;
+}
+
+const ofWindow = ({ id, part }: Window, change: Change) =>
+  change.item === id &&
+  change.class === (part === undefined ? 'desk' : 'bench') &&
+  (change.part ?? '') === (part ?? '');
+
+function shape({ changes }: Logged, window: Window) {
+  return changes.flatMap((change) => {
+    const { property, from } = change;
+    if (!ofWindow(window, change) || (property !== 'place' && property !== 'size')) return [];
     return [{ keys: rectKeys[property], from: from as [number, number] }];
   });
 }
@@ -109,10 +135,10 @@ function changesTo(db: DatabasePort, folder: string, id: CanvasItemId): Logged[]
 }
 
 /** Place and size from before the tiles that a window took one after the other. */
-function fromBeforeTiles(entries: readonly Logged[], id: CanvasItemId) {
+function fromBeforeTiles(entries: readonly Logged[], window: Window) {
   let found: Partial<Rect> | undefined;
   for (const entry of entries) {
-    const changed = shape(entry, id);
+    const changed = shape(entry, window);
     if (!changed.length) continue;
     const tiled = entry.action === 'tile' && !entry.input.restore;
     // Given back already, or arranged otherwise before the first tile.
@@ -125,9 +151,10 @@ function fromBeforeTiles(entries: readonly Logged[], id: CanvasItemId) {
 }
 
 /** The changes since the window came into the topic that it is in now, and those from before. */
-function byTopic(db: DatabasePort, folder: string, id: CanvasItemId) {
+function byTopic(db: DatabasePort, folder: string, { id, part }: Window) {
   const all = changesTo(db, folder, id);
-  const switched = all.findIndex((entry) => entry.action === 'topic');
+  // The workbench has no topics, so a window keeps its history there.
+  const switched = part === undefined ? all.findIndex((entry) => entry.action === 'topic') : -1;
   const here = switched < 0 ? all : all.slice(0, switched);
   return { here, earlier: all.slice(here.length) };
 }
@@ -136,19 +163,19 @@ function byTopic(db: DatabasePort, folder: string, id: CanvasItemId) {
  * Place and size of a window from before its tiles. `foreign` says that they are from another
  * stay in a topic than the one now.
  */
-export function beforeTiling(db: DatabasePort, folder: string, id: CanvasItemId) {
-  const { here, earlier } = byTopic(db, folder, id);
-  const own = fromBeforeTiles(here, id);
-  const place = own ?? fromBeforeTiles(earlier, id);
+export function beforeTiling(db: DatabasePort, folder: string, window: Window) {
+  const { here, earlier } = byTopic(db, folder, window);
+  const own = fromBeforeTiles(here, window);
+  const place = own ?? fromBeforeTiles(earlier, window);
   return place && { place, foreign: !own };
 }
 
 /** The row that a window stood in before its tiles, if the last change of its place was one. */
 export function tiledRow(db: DatabasePort, folder: string, id: CanvasItemId) {
-  const { here } = byTopic(db, folder, id);
-  const latest = here.find((entry) => shape(entry, id).length);
+  const { here } = byTopic(db, folder, { id });
+  const latest = here.find((entry) => shape(entry, { id }).length);
   if (latest?.action !== 'tile' || latest.input.restore) return;
-  return fromBeforeTiles(here, id)?.y;
+  return fromBeforeTiles(here, { id })?.y;
 }
 
 /** The topic that the log last saw an item in, or with a property that of its last change. */

@@ -1,4 +1,4 @@
-import type { Decision, DecisionDetail } from '@ovh/core/contracts';
+import { basisParts, type Decision, type DecisionDetail } from '@ovh/core/contracts';
 import type { Ref } from 'react';
 import type { Ports } from '../hooks';
 import { cn } from '../cn';
@@ -102,20 +102,8 @@ export function Head({
   );
 }
 
-/** Up to this length a context alone stands under the question instead of beside it. */
-const short = 300;
-
-/** Up to three facts of this length stand there too. */
-const brief = 80;
-
 /** Whether the sender gave anything to look at beside the question. */
-export function hasBasis({ content, report }: Decision): boolean {
-  const { context = '', details = [], approval } = content;
-  const many =
-    details.length > 3 || details.some(({ label, value }) => label.length + value.length > brief);
-  const beside = report || many || approval || referenced(content).length;
-  return !!beside || context.length > short;
-}
+export const hasBasis = (decision: Decision): boolean => basisParts(decision).length > 0;
 
 function FactList({ details }: { details: readonly DecisionDetail[] }) {
   if (!details.length) return null;

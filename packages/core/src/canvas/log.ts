@@ -1,10 +1,12 @@
 import type { CanvasChange, CanvasClass, CanvasItemId, DatabasePort } from '../contracts';
-import { viewOf, type Item, type View } from './items';
+import { newView, viewOf, type Item, type View } from './items';
 
 /** One property of one item, as it was and as a command left it. Undo reads these. */
 export interface Change {
   item: CanvasItemId;
   class?: CanvasClass;
+  /** With class bench: the part of a question, else the window of the item itself. */
+  part?: string | undefined;
   property:
     'on_canvas' | 'place' | 'size' | 'layer' | 'shelved' | 'folded' | 'pinned' | 'zoom' | 'set';
   from: unknown;
@@ -29,10 +31,13 @@ interface Access {
 }
 
 const viewProperties: Record<ViewProperty, Access> = {
+  // A place on the workbench says too that somebody chose it.
   place: {
-    read: (view) => (view?.x === undefined ? null : [view.x, view.y]),
+    read: (view) => (view?.x === undefined ? null : [view.x, view.y, ...(view.hand ? [1] : [])]),
     write: (view, value) => {
-      const pair = value as Pair;
+      const pair = value as [number, number, 1?] | null;
+      if (pair?.[2]) view.hand = true;
+      else delete view.hand;
       if (pair) [view.x, view.y] = pair;
       else {
         delete view.x;
@@ -71,22 +76,37 @@ const viewProperties: Record<ViewProperty, Access> = {
 
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-type Key = Pick<Change, 'property' | 'class'>;
+type Key = Pick<Change, 'property' | 'class' | 'part'>;
 
 /** The value that a property of an item has now, in the form of the log. */
-export function valueOf(item: Item, { property, class: screen }: Key): unknown {
+export function valueOf(item: Item, { property, class: screen, part }: Key): unknown {
   if (property === 'on_canvas') return item.state;
   if (property === 'pinned') return item.pinned;
   if (property === 'set') return item.set;
-  return viewProperties[property].read(item.views[screen!]);
+  return viewProperties[property].read(part ? item.parts[part] : item.views[screen!]);
 }
 
-export function setValue(item: Item, { property, class: screen }: Key, value: unknown): void {
+export function setValue(item: Item, { property, class: screen, part }: Key, value: unknown): void {
   // An item that no command had brought yet was nowhere, so it is gone again.
   if (property === 'on_canvas') item.state = (value ?? 'gone') as Item['state'];
   else if (property === 'pinned') item.pinned = value as boolean;
   else if (property === 'set') item.set = value as string | null;
-  else viewProperties[property].write(viewOf(item, screen!), value);
+  else {
+    const view = part ? (item.parts[part] ??= newView()) : viewOf(item, screen!);
+    viewProperties[property].write(view, value);
+  }
+}
+
+/** The windows of an item before and after a command: one per screen and one per part. */
+function* windows(before: Item | undefined, after: Item) {
+  for (const screen of ['desk', 'phone', 'bench'] as const)
+    yield { key: { class: screen }, was: before?.views[screen], is: after.views[screen] };
+  for (const part of Object.keys({ ...before?.parts, ...after.parts }))
+    yield {
+      key: { class: 'bench' as const, part },
+      was: before?.parts[part],
+      is: after.parts[part],
+    };
 }
 
 /** What differs between an item before and after a command. A new item was nowhere before. */
@@ -99,14 +119,14 @@ export function changesOf(before: Item | undefined, after: Item): Change[] {
   const changes: Change[] = values
     .filter(({ from, to }) => from !== to)
     .map((change) => ({ item: after.id, ...change }));
-  for (const screen of ['desk', 'phone'] as const)
+  for (const { key, was, is } of windows(before, after))
     for (const [property, { read }] of Object.entries(viewProperties)) {
-      const from = read(before?.views[screen]);
-      const to = read(after.views[screen]);
+      const from = read(was);
+      const to = read(is);
       if (!same(from, to))
         changes.push({
           item: after.id,
-          class: screen,
+          ...key,
           property: property as Change['property'],
           from,
           to,
@@ -170,16 +190,17 @@ export function changesByOthers(
   folder: string,
   after: number,
   { principal, name }: Author,
-  limit: number,
+  { limit, bench }: { limit: number; bench: boolean },
 ): CanvasChange[] {
   const rows = db
     .query(
       `SELECT seq,time,author,action,changes FROM canvas_commands
       WHERE folder=? AND seq>? AND changes<>'[]'
+        AND (NOT ? OR json_extract(input,'$.class')='bench')
         AND NOT (json_extract(author,'$.principal')=? AND json_extract(author,'$.name')=?)
       ORDER BY seq LIMIT ?`,
     )
-    .all(folder, after, principal, name, limit) as Row[];
+    .all(folder, after, Number(bench), principal, name, limit) as Row[];
   return rows.map((row) => ({
     seq: row.seq,
     time: row.time,
