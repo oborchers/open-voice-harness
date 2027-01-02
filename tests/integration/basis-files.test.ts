@@ -111,6 +111,9 @@ test('a file for the folder is read by its sender and the user alone', async () 
   expect(own.headers.get('content-type')).toBe('application/pdf');
   expect(Buffer.from(await own.arrayBuffer())).toEqual(pdf);
   expect((await server.page(`/v1/files/${id}`)).status).toBe(200);
+  // A page that names its origin instead, as a browser does for a request of its own.
+  const origin = new URL(server.app.url).origin;
+  expect((await server.send(`/v1/files/${id}/content`, { origin })).status).toBe(200);
 });
 
 test('basis and a conversation exclude each other', async () => {
