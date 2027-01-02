@@ -32,6 +32,8 @@ export interface DetailProps {
   answered: (id: string, order: string[]) => void;
   /** The user opened this question, so the reader starts at it. */
   focus: boolean;
+  /** The user looks from afar, so the card shows nothing. */
+  away?: boolean;
   /** The parts that this question belongs to, and the one that is walked through. */
   parts: Scope[];
   scope: Scope | undefined;
@@ -232,7 +234,7 @@ export function Detail(props: DetailProps) {
   const version = useShownVersion(decision);
   const { shown } = version;
   // What is reported is what stands on the card, not a newer version that waits for its key.
-  useShownReport(ports, shown);
+  useShownReport(ports, shown, !props.away);
   const [panel, setPanel] = useState<Panel>();
   const bench = useBench();
   const send = useSend({ ...props, ...version });

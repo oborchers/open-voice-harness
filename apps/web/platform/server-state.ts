@@ -28,7 +28,8 @@ const scheduled = new WeakMap<QueryClient, Set<string>>();
  */
 export function refresh(
   client: QueryClient,
-  prefix: 'inbox' | 'conversations' | 'settings' | 'texts' | 'decisions' | 'documents',
+  prefix:
+    'inbox' | 'conversations' | 'settings' | 'texts' | 'decisions' | 'documents' | 'canvas-places',
 ): void {
   const waiting = scheduled.get(client) ?? new Set<string>();
   scheduled.set(client, waiting);

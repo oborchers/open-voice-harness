@@ -20,6 +20,8 @@ import type {
   DecisionAnswer,
   FileDownloadTicket,
   SessionId,
+  CanvasCommand,
+  CanvasResult,
 } from '@ovh/core/contracts';
 import type { Api } from '../../apps/web/platform/api';
 import type { HistoryRead } from '../../apps/web/platform/history-read';
@@ -361,6 +363,9 @@ export interface Fakes {
   carriedOut: Decision[];
   /** The current sheets of the server. */
   documents: Sheet[];
+  /** The items of the canvas with their places, and the commands it got. */
+  canvasItems: CanvasResult['items'];
+  commands: CanvasCommand[];
   /** The files of the working folder, by ID. */
   basisFiles: Record<string, FileDownloadTicket>;
   answered: { id: string; answer: DecisionAnswer }[];
@@ -435,6 +440,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     decisions: [],
     carriedOut: [],
     documents: [],
+    canvasItems: [],
+    commands: [],
     basisFiles: {},
     answered: [],
     take: undefined,
@@ -787,6 +794,12 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     document: (id) => run(`document ${id}`, () => value.documents.find((one) => one.id === id)!),
     basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
     basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),
+    canvasItems: () => run('canvas', () => structuredClone({ seq: 0, items: value.canvasItems })),
+    canvasCommand: (command) =>
+      run(`canvas ${command.action}`, () => {
+        value.commands.push(command);
+        return { seq: value.commands.length, items: [] };
+      }),
     finishDocument: ({ id, series, edition }) =>
       run(`finish ${series} ${edition}`, () => {
         value.documents = value.documents.filter((one) => one.id !== id);

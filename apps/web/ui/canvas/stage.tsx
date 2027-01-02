@@ -3,6 +3,7 @@ import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Skeleton } from '../skeleton';
 import { BenchKeys, LaidBeside } from './bench-extras';
+import { cardLayer } from './camera';
 import { Detail, partEntries, Steps } from './detail';
 import { Frame } from './frame';
 import { referenced } from './model';
@@ -11,8 +12,10 @@ import { DocumentRows, SheetCard } from './documents';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { BenchContext, card, type Bench } from './parts';
+import { Ride } from './ride';
 import { scopeName } from './scope';
 import type { Answers } from './use-decisions';
+import type { Far } from './use-far';
 import type { Stack } from './use-stack';
 import { World } from './world';
 
@@ -22,6 +25,8 @@ interface StageProps {
   stack: Stack;
   narrow: boolean;
   inCall: boolean;
+  /** The user looks from afar, where no card shows anything. */
+  away?: boolean;
 }
 
 /** The counter of a large screen, which stands above whatever the middle shows. */
@@ -77,7 +82,7 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
 }
 
 /** What the middle of the canvas holds: one card, the full list or that nothing is left. */
-function Middle({ ports, answers, stack, narrow, inCall }: StageProps) {
+function Middle({ ports, answers, stack, narrow, inCall, away }: StageProps) {
   const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
   const showAll = () => stack.list(true);
   if (listed) return <FullList stack={stack} narrow={narrow} />;
@@ -109,6 +114,7 @@ function Middle({ ports, answers, stack, narrow, inCall }: StageProps) {
         narrow={narrow}
         choose={stack.choose}
         focus={stack.asked}
+        {...(away && { away })}
         answered={stack.answered}
         parts={parts}
         scope={scope}
@@ -143,8 +149,29 @@ function useShownBench({ ports, answers, stack }: StageProps): Bench {
   };
 }
 
+/** The card with all that lies on it, drawn into its tile while the user looks from afar. */
+function CardLayer({ far, what, children }: { far: Far; what: string; children: ReactNode }) {
+  const { look, camera, at, size } = far;
+  return (
+    <Ride
+      className="flex min-h-0 flex-1 flex-col"
+      away={!!look}
+      camera={look ? cardLayer(camera, at) : undefined}
+      what={`${what} ${size.w} ${size.h}`}
+    >
+      {children}
+    </Ride>
+  );
+}
+
+interface Large extends StageProps, Placing {
+  far: Far;
+  /** The world seen from afar, which lies over the card. */
+  field: ReactNode;
+}
+
 /** The middle of the canvas. A large screen places it and keeps the counter with it. */
-export function Stage({ counter, ...props }: StageProps & Placing) {
+export function Stage({ counter, far, field, ...props }: Large) {
   const { decision, sheet, listed } = props.stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
@@ -152,13 +179,20 @@ export function Stage({ counter, ...props }: StageProps & Placing) {
   if (props.narrow) return <Middle {...props} />;
   return (
     <BenchContext.Provider value={bench}>
-      <div data-stage="" className="relative flex min-h-0 flex-1 flex-col">
-        <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
-          <World distance={bench.on ? 'bench' : 'card'}>
-            <Middle {...props} />
-          </World>
-        </Frame>
-        {bench.on && decision && <BenchKeys ports={props.ports} decision={decision} />}
+      <div
+        ref={far.stage}
+        data-stage=""
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <CardLayer far={far} what={shown?.id ?? ''}>
+          <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
+            <World distance={bench.on ? 'bench' : 'card'}>
+              <Middle {...props} away={!!far.look} />
+            </World>
+          </Frame>
+          {bench.on && decision && <BenchKeys ports={props.ports} decision={decision} />}
+        </CardLayer>
+        {field}
       </div>
     </BenchContext.Provider>
   );
