@@ -2509,6 +2509,8 @@ export interface AttachmentPolicy {
   maxBytes?: number;
   maxPerMessage?: number;
   /**
+   * The only file types that are accepted. Omit it to accept every file.
+   *
    * @minItems 1
    */
   mediaTypes?: [string, ...string[]];
@@ -5014,6 +5016,10 @@ export interface ConversationTextModelSettings {
   reasoningEffort?: string;
   selectable: boolean;
   problem?: string;
+  /**
+   * File types the typed text model receives as they are. Text files and JSON also reach it, as quoted text. It gets every other file as name and type.
+   */
+  nativeMediaTypes?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -90,11 +90,14 @@ test('the text route reports a missing Live credential before inference', async 
   );
 });
 
-test('a text-only model rejects current images and keeps references to earlier images', () => {
+test('a text-only model gets name and type of current and earlier images', () => {
   const image = attachments()[0]!;
-  expect(() =>
+  const current = JSON.stringify(
     modelMessages({ ...modelTurn(), attachments: [image] }, 'openai', true, [], false),
-  ).toThrow('The selected text model cannot read images');
+  );
+  expect(current).toContain(image.attachment.id);
+  expect(current).toContain('You cannot hear, see or open this file here.');
+  expect(current).not.toContain(image.data);
   const messages = modelMessages(
     modelTurn(),
     'openai',

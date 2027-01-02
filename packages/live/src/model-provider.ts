@@ -272,7 +272,7 @@ function modelStep(result: Result, details: JsonValue[] | undefined, complete: b
   };
 }
 
-function usesResponses(config: ModelConfig): boolean {
+export function usesResponses(config: ModelConfig): boolean {
   return config.api === 'responses' || (config.adapter === 'openai' && config.api === undefined);
 }
 
