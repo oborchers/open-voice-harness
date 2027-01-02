@@ -288,7 +288,12 @@ test('what the call talks about comes as the card, and an approval on it counts 
     try {
       const { page } = await open(browser, url, { width: 1440, height: 900 });
       await key(page, 'Start call').click();
-      await key(page, 'End call').waitFor();
+      // The voice speaks only once the call is ready.
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('button')].some(
+          (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+        ),
+      );
       await key(page, 'Conversations').click();
       await page.waitForURL((address) => address.pathname !== '/canvas');
       const call = await voice(runtime);

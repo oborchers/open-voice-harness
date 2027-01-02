@@ -6,6 +6,7 @@ import type {
   SetupResult,
   SetupStatus,
 } from '@ovh/core/contracts';
+import { InvalidInput } from '@ovh/core/contracts';
 
 export interface SetupControl {
   issue(): Promise<SetupIssue | undefined>;
@@ -84,7 +85,8 @@ export async function setupRoute(
   try {
     const input = await setupInput(request).catch((error: unknown) => {
       if (error instanceof SetupFailure) throw error;
-      throw new SetupFailure('invalid_input', 400, 'Invalid setup request');
+      const reason = error instanceof InvalidInput ? error.message : 'Invalid setup request';
+      throw new SetupFailure('invalid_input', 400, reason);
     });
     return setupJson(await control.write(input));
   } catch (error) {

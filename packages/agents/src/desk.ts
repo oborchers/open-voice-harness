@@ -1,4 +1,4 @@
-import { InputError } from '@ovh/core/contracts';
+import { InputError, InvalidInput } from '@ovh/core/contracts';
 import type {
   JsonValue,
   LiveTool,
@@ -80,7 +80,7 @@ function fieldValues(json: string): Record<string, string> {
     parsed = undefined;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new InputError('content_json must be a JSON object by field ID');
+    throw new InvalidInput('content_json: must be a JSON object by field ID');
   return Object.fromEntries(
     Object.entries(parsed).map(([name, value]) => [
       name,

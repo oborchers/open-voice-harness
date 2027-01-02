@@ -1,5 +1,6 @@
 import {
   InputError,
+  InvalidInput,
   type CanvasPresent,
   type DatabasePort,
   type Decision,
@@ -221,7 +222,7 @@ export class Desk {
   private entry(call: DeskCallState, decision: Decision, input: DeskAnswer): DecisionAnswer {
     const { option_ids, values, text, until, request_id } = input;
     const kind = input.kind ?? 'answer';
-    if (until && Number.isNaN(Date.parse(until))) throw new InputError('until is not a time');
+    if (until && Number.isNaN(Date.parse(until))) throw new InvalidInput('until: must be an ISO 8601 time');
     const approving = kind === 'answer' && decision.content.form === 'approval';
     return {
       revision: decision.revision,

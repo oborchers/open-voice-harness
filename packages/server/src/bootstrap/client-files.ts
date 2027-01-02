@@ -1,5 +1,5 @@
 import type { Store } from '@ovh/core';
-import { allowsMediaType, InputError, parseId } from '@ovh/core/contracts';
+import { allowsMediaType, InputError, InvalidInput, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentId,
   EffectiveConfig,
@@ -12,6 +12,7 @@ import { bytesHash, identity, newToken } from '../platform/runtime';
 import { imageType } from '../platform/result-images';
 import { deletedFileError, type AttachmentFiles } from '../platform/attachments';
 import type { ArtifactSender } from '../ingress/artifact-client';
+import { senderConversation } from './message-routing';
 import { transferPath, type ClientFiles } from '../ingress/file-client';
 
 const lifetime = 10 * 60 * 1000;
@@ -22,9 +23,12 @@ interface Ticket {
   session: SessionId;
   file: AttachmentId;
   expires: number;
-  /** Declared by the sender of an upload. A download address has none. */
-  upload?: FileUpload & { sender: string };
+  /** Declared by the sender of an upload, with its destination. A download address has none. */
+  upload?: FileUpload & Pick<FileLookup, 'conversation_id'> & { sender: string };
 }
+
+const conversationOf = (session: SessionId) =>
+  session.replace(/^ses_/, 'conv_') as FileLookup['conversation_id'];
 
 /** Addresses live in memory only. A restart drops them and the sender asks again. */
 function addresses(publicUrl: string | undefined) {
@@ -51,54 +55,66 @@ function addresses(publicUrl: string | undefined) {
 
 function verify(bytes: Uint8Array, declared: FileUpload): void {
   if (bytes.length !== declared.size)
-    throw new InputError(
-      `File size differs: declared ${declared.size} bytes, received ${bytes.length}`,
+    throw new InvalidInput(
+      `File size differs in field size: declared ${declared.size} bytes, received ${bytes.length}`,
     );
   if (bytesHash(bytes) !== declared.sha256)
-    throw new InputError('File SHA-256 differs from the declared value');
+    throw new InvalidInput('File SHA-256 differs from the declared value in field sha256');
   const { media_type: type } = declared;
   const actual = type.startsWith('image/') ? imageType(Buffer.from(bytes)) : undefined;
   if (type.startsWith('image/') && (actual || recognised.includes(type)) && actual !== type)
-    throw new InputError(`File content is not ${type}`);
+    throw new InvalidInput('File content is not the type in field media_type');
 }
 
 export function clientFiles(
   store: Store,
   { cwd: folder, config }: { cwd: string; config: EffectiveConfig },
   attachments: AttachmentFiles,
+  current: () => SessionId,
 ): ClientFiles {
   const publicUrl = config.values.server.public_url;
   const open = addresses(publicUrl);
-  const session = (conversation: FileUpload['conversation_id']) =>
+  const session = (conversation: FileLookup['conversation_id']) =>
     store.conversations.get(folder, conversation).sessionId;
 
   async function upload(credential: ArtifactSender, input: FileUpload, host: string) {
     const { maxBytes } = attachments.policy;
     if (!allowsMediaType(attachments.policy, input.media_type))
-      throw new InputError(`File media type ${input.media_type} is not allowed`);
-    if (input.size > maxBytes!) throw new InputError(`File exceeds the ${maxBytes} byte limit`);
+      throw new InvalidInput('File media type is not allowed in field media_type');
+    if (input.size > maxBytes!)
+      throw new InvalidInput(`File exceeds the ${maxBytes} byte limit in field size`);
     const sender = input.sender ?? credential.name;
-    const owner = session(input.conversation_id);
+    if (input.conversation_id) session(input.conversation_id);
     const id = identity.next('upl');
-    const { conversation_id, name, media_type, size, sha256 } = input;
-    // The key remembers the ID alone, so a retry after a restart names the same file.
-    const file = store.mutate(
-      `file-upload:${folder}:${JSON.stringify([credential.principal, sender])}`,
-      input.idempotency_key ?? id,
-      JSON.stringify([conversation_id, name, media_type, size, sha256]),
-      () => parseId('upl', id),
-    );
+    const { name, media_type, size, sha256 } = input;
+    const chosen = () =>
+      input.conversation_id ??
+      conversationOf(senderConversation({ store, folder, current }, credential, 'conversation_id'));
+    // A refused choice keeps no key, so the sender can name the conversation and try again.
+    const { file, conversation_id } = store.transaction(() => {
+      // The key remembers the ID alone, so a retry after a restart names the same file.
+      const file = store.mutate(
+        `file-upload:${folder}:${JSON.stringify([credential.principal, sender])}`,
+        input.idempotency_key ?? id,
+        JSON.stringify([input.conversation_id, name, media_type, size, sha256]),
+        () => parseId('upl', id),
+      );
+      // A retry keeps the destination of the first call, also after another one was selected.
+      const destination = `file-destination:${folder}`;
+      return { file, conversation_id: store.mutate(destination, file, '', chosen) };
+    });
+    const owner = session(conversation_id);
     // A retry of an upload whose file was deleted since must not restore it.
     if (attachments.deleted(owner, file))
       throw new InputError(`${deletedFileError}. Upload it again with a new idempotency_key.`);
     if (attachments.availability(owner, file) === 'available') {
       // The reading may still run, or a restart interrupted it. A stored file has its text.
       await attachments.extract(owner, file);
-      return { file_id: file };
+      return { file_id: file, conversation_id };
     }
-    const ticket = { session: owner, file, upload: { ...input, sender } };
+    const ticket = { session: owner, file, upload: { ...input, conversation_id, sender } };
     const { url, expires_at } = open.issue(ticket, host);
-    return { file_id: file, upload_url: url, expires_at };
+    return { file_id: file, conversation_id, upload_url: url, expires_at };
   }
 
   function download({ conversation_id, file_id }: FileLookup, host: string) {
@@ -129,7 +145,7 @@ export function clientFiles(
   function content(secret: string) {
     const ticket = open.find(secret);
     if (!ticket || ticket.upload) return;
-    session(ticket.session.replace(/^ses_/, 'conv_') as FileUpload['conversation_id']);
+    session(conversationOf(ticket.session));
     const found = attachments.download(ticket.session, ticket.file);
     return 'status' in found ? undefined : found;
   }

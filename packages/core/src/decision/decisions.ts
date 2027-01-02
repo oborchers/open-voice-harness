@@ -1,5 +1,5 @@
 import {
-  InputError,
+  InvalidInput,
   type Decision,
   type DecisionAnswer,
   type DecisionEntries,
@@ -89,7 +89,8 @@ export class Decisions {
   /** Every decision of the folder for the user, newest first. */
   list(folder: string, states: DecisionState[] = [], cursor?: string): DecisionList {
     const before = cursor === undefined ? Number.MAX_SAFE_INTEGER : Number(cursor);
-    if (!Number.isSafeInteger(before) || before < 1) throw new InputError('Invalid cursor');
+    if (!Number.isSafeInteger(before) || before < 1)
+      throw new InvalidInput('Invalid cursor: field cursor must come from an earlier answer');
     const { storage } = this;
     return storage.ports.transaction(() => {
       const found = storage.records.page(folder, states, before, page + 1);

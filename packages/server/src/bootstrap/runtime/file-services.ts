@@ -1,4 +1,5 @@
 import type { Store } from '@ovh/core';
+import type { SessionId } from '@ovh/core/contracts';
 import { clientFiles } from '../client-files';
 import type { configuration } from '../configuration';
 import { followFiles } from '../file-artifacts';
@@ -9,8 +10,9 @@ export function fileServices(
   loaded: ReturnType<typeof configuration>,
   store: Store,
   cleanup: Array<() => void>,
+  current: () => SessionId,
 ) {
   const attachments = attachmentFiles(loaded);
   cleanup.unshift(followFiles({ store, files: attachments, folder: loaded.cwd }));
-  return { attachments, files: clientFiles(store, loaded, attachments) };
+  return { attachments, files: clientFiles(store, loaded, attachments, current) };
 }

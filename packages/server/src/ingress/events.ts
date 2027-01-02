@@ -1,4 +1,4 @@
-import { InputError } from '@ovh/core/contracts';
+import { InvalidInput } from '@ovh/core/contracts';
 import type { EffectiveConfig, Scheduler } from '@ovh/core/contracts';
 import { principal, type RequestIdentity } from './credentials';
 import { CursorExpired, ownsResource } from '@ovh/core';
@@ -217,7 +217,8 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
 function cursor(request: Request, url: URL, watermark: number): number {
   const raw =
     request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? String(watermark);
-  if (!/^\d+$/.test(raw)) throw new InputError('Invalid event cursor');
+  if (!/^\d+$/.test(raw))
+    throw new InvalidInput('Invalid event cursor: field cursor must be a whole number');
   return Number(raw);
 }
 export function readEvents(

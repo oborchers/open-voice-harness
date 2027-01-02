@@ -5,6 +5,7 @@ import { canvasDesk } from '../../ingress/canvas-api';
 import { mcpTransport } from '../../platform/mcp-transport';
 import { scheduler } from '../../platform/provider';
 import { decisionDesk } from '../../ingress/decision-api';
+import { noteRejection } from '../../ingress/rejections';
 import type { AgentJobs } from '../../ingress/mcp-jobs';
 import type { AgentMailbox } from '../../ingress/mailbox-api';
 import type { configuration } from '../configuration';
@@ -48,6 +49,7 @@ export function createOwnedRuntime(
         decisions: decisionDesk(store, loaded.cwd, ports.liveScheduler ?? scheduler),
         documents: { documents: store.workspace.documents, folder: loaded.cwd },
         controlCall: (action) => voice.audio.controlCall(action),
+        rejected: (tool, error) => noteRejection(store, id, { tool }, error),
       },
     );
     return {

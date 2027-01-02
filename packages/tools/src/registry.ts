@@ -1,6 +1,7 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
-import type { AnySchema } from 'ajv';
+import type { AnySchema, ValidateFunction } from 'ajv';
+import { describeInvalidInput } from '@ovh/core/contracts';
 import type { JsonValue, LiveTool, ToolBoundary, ToolRegistration } from '@ovh/core/contracts';
 
 import type { EffectExecutor, EffectPermit, ToolEffect } from '@ovh/core/effect-executor';
@@ -98,7 +99,7 @@ function nullable(schema: JsonValue | undefined): boolean {
 export class Tools implements ToolRegistration, EffectExecutor {
   private readonly entries = new Map<string, Entry>();
   private readonly withdrawn = new Map<string, Entry>();
-  private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true }));
+  private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true, verbose: true }));
   readonly unavailable: { name: string; reason: string }[] = [];
   constructor(
     private readonly boundary: ToolBoundary,
@@ -160,13 +161,25 @@ export class Tools implements ToolRegistration, EffectExecutor {
     const all = [...this.entries.values()];
     return [...all.filter((entry) => !entry.connected), ...all.filter((entry) => entry.connected)];
   }
+  private checking(
+    validate: ValidateFunction,
+    prepare: (input: JsonValue) => JsonValue = (input) => input,
+  ): Pick<Entry, 'validate' | 'explain'> {
+    return {
+      validate: (input) => validate(prepare(input)) === true,
+      explain: (input) => {
+        validate(prepare(input));
+        return describeInvalidInput('Invalid tool arguments', validate.errors);
+      },
+    };
+  }
   private omitting(
     schema: LiveTool['parameters'],
-    validate: (input: JsonValue) => unknown,
+    validate: ValidateFunction,
     handler: Entry['handler'],
-  ): Pick<Entry, 'validate' | 'handler'> {
+  ): Pick<Entry, 'validate' | 'explain' | 'handler'> {
     return {
-      validate: (input) => validate(omitNulls(schema, input)) === true,
+      ...this.checking(validate, (input) => omitNulls(schema, input)),
       handler: (input, signal, context) => handler(omitNulls(schema, input), signal, context),
     };
   }
@@ -198,7 +211,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
         ...entry,
         definition,
         ...(external
-          ? { validate: (input: JsonValue) => validate(input) === true }
+          ? this.checking(validate)
           : this.omitting(definition.parameters, validate, handler)),
       });
     } catch {

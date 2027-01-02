@@ -82,7 +82,9 @@ export function callArtifactTool(
     case 'artifact_create': {
       const input = parseArtifactCreate(withKey(args, context.key));
       const { id, revision } = artifacts.create(context.sender, input);
-      return reply({ artifact_id: id, revision, state: artifacts.read(id)!.state });
+      const { state, sessionId } = artifacts.read(id)!;
+      const conversation = sessionId.replace(/^ses_/, 'conv_');
+      return reply({ artifact_id: id, revision, state, conversation_id: conversation });
     }
     case 'artifact_read':
       return read(artifacts, args);

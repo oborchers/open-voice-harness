@@ -276,6 +276,29 @@ test('a sheet is read by number and marked seen', () => {
   expect(brief()).toEqual({});
 });
 
+test('a deadline comes first, fields are filled and a bad time is refused', () => {
+  const { put, list, read, answer, decisions } = call();
+  put({ key: 'none', question: 'No deadline?' });
+  put({ key: 'late', question: 'Later?', deadline: '2031-01-01T00:00:00.000Z' });
+  const form = put({
+    key: 'form',
+    question: 'How many?',
+    fields: [{ id: 'count', label: 'Count' }],
+    deadline: '2030-01-01T00:00:00.000Z',
+  });
+  expect(list().first).toMatchObject({ question: 'How many?' });
+  read(form.id);
+  expect(() => answer(form.id, { kind: 'later', until: 'soon' })).toThrow('until');
+  answer(form.id, { values: { count: '3' } });
+  expect(decisions.get(folder, form.id).answer).toMatchObject({ values: { count: '3' } });
+});
+
+test('a number without an item and a broken ID name nothing', () => {
+  const { read } = call();
+  expect(() => read('99')).toThrow('No decision or sheet 99');
+  expect(() => read('doc_00000000000000000000000001')).toThrow('No decision or sheet');
+});
+
 test('a page that stops saying so shows nothing any more', () => {
   const { put, desk, wait } = call();
   const { id } = put(approval);

@@ -10,6 +10,7 @@ import {
 import type { Store } from '@ovh/core';
 import { InputError, runtimeErrorClass, type SessionId } from '@ovh/core/contracts';
 import { ConversationBusy, type ConversationControl } from './conversation-api';
+import { noteRejection } from './rejections';
 
 export class ServiceUnavailable extends Error {}
 const json = (value: unknown, status = 200) => Response.json(value, { status });
@@ -20,7 +21,12 @@ export function revoked(): Response {
 export function apiError(
   error: unknown,
   options: { store: Store; conversations?: ConversationControl; sessionId: SessionId },
+  request: Request,
 ): Response {
+  // Only the part of the path that names the route. IDs and secrets stay out.
+  const route = `${request.method} ${new URL(request.url).pathname.split('/').slice(0, 3).join('/')}`;
+  const session = options.conversations?.current() ?? options.sessionId;
+  noteRejection(options.store, session, { route }, error);
   if (error instanceof VoiceInactive) return json(error.result(), 409);
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
@@ -39,7 +45,7 @@ export function apiError(
               ? 400
               : 500;
   if (status === 500) {
-    options.store.runtimeFailure(options.conversations?.current() ?? options.sessionId, {
+    options.store.runtimeFailure(session, {
       category: 'internal',
       location: 'api.request',
       errorClass: runtimeErrorClass(error),

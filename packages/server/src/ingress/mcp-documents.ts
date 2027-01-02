@@ -41,10 +41,12 @@ export function callDocumentTool(
   desk: DocumentDesk,
   params: Record<string, unknown>,
   author: Author,
+  rejected: (error: unknown) => void,
 ): Record<string, unknown> {
   try {
     return run(desk, params['name'], object(params['arguments']), author);
   } catch (error) {
+    rejected(error);
     if (error instanceof DocumentMissing)
       return reply({ code: 'not_found', error: error.message }, true);
     if (error instanceof InputError || error instanceof Conflict)
