@@ -1,12 +1,14 @@
 import type { CanvasClass, CanvasCommand, CanvasResult } from '../contracts';
-import { InputError } from '../contracts';
-import { forgetItem } from './history';
+import { InputError, topicsInUse } from '../contracts';
+import { Fields } from './fields';
+import { forgetItem, loggedTopic } from './history';
 import { itemNumber, loadItems, releaseItems, renameItem, saveItem, type Item } from './items';
 import { appendCommand, changesByOthers, changesOf, latestSeq, selectedItem } from './log';
 import type { Entry } from './log';
 import { createItem, perform } from './perform';
 import type { CanvasCaller, CanvasPorts, CanvasSender } from './ports';
-import { counts, present } from './present';
+import { counts, present, topicList } from './present';
+import { adopt, canvasFolders, relocate } from './relocate';
 import type { Run } from './targets';
 import { isStep, takeBack, type Step } from './undo';
 import { isView, presentView } from './views';
@@ -54,6 +56,8 @@ export class Canvas {
       if (known) return known.number ?? undefined;
       const item = createItem(this.ports, folder, items, ref);
       const now = this.ports.clock.now();
+      const fields = this.fields(folder);
+      if (fields.homeless(item)) fields.settle(items, item);
       saveItem(this.ports.db, folder, item, now);
       const { principal, name = principal } = sender;
       // Logged so that a list with since shows it. It is no arrangement for undo.
@@ -62,10 +66,45 @@ export class Canvas {
         author: { principal, name, user: false },
         action: 'receive',
         input: { ref },
-        changes: changesOf(undefined, item),
+        changes: changesOf(undefined, item).map((change) => ({
+          ...change,
+          topic: fields.topic(item),
+        })),
       });
       return item.number ?? undefined;
     });
+  }
+
+  /**
+   * Keeps an item in the field of its topic after what it shows changed: in another topic, or
+   * waiting again after it was settled, with `back`.
+   */
+  follow(folder: string, sender: CanvasSender, ref: string, back = false): void {
+    this.ports.transaction(() => {
+      const items = loadItems(this.ports.db, folder);
+      const item = items.find((one) => one.ref === ref);
+      if (!item) return;
+      const moved = relocate(this.ports, folder, { items, item }, back);
+      if (!moved) return;
+      const time = this.ports.clock.now();
+      saveItem(this.ports.db, folder, item, time);
+      const { principal, name = principal } = sender;
+      const author = { principal, name, user: false };
+      this.record(folder, [item.id], { time, author, ...moved });
+    });
+  }
+
+  /** Once at the start: brings what an earlier version stored into the fields of the topics. */
+  adopt(): void {
+    for (const folder of canvasFolders(this.ports.db))
+      this.ports.transaction(() => {
+        const time = this.ports.clock.now();
+        const changes = adopt(this.ports, folder, time);
+        if (!changes.length) return;
+        const author = { principal: 'ovh', name: 'OVH', user: false };
+        const entry = { time, author, action: 'receive', input: {}, changes };
+        this.record(folder, [...new Set(changes.map(({ item }) => item))], entry);
+      });
   }
 
   /**
@@ -78,13 +117,17 @@ export class Canvas {
       if (item) {
         renameItem(this.ports.db, folder, from, to);
         const { principal, name = principal } = sender;
+        // The topic of before, so that a follow sees when the new one stands in another.
+        const topic = loggedTopic(this.ports.db, folder, item.id);
         // Logged as an arrival: a list with since names the item, and no undo takes it back.
         this.record(folder, [item.id], {
           time: this.ports.clock.now(),
           author: { principal, name, user: false },
           action: 'receive',
           input: { ref: to },
-          changes: [{ item: item.id, property: 'on_canvas', from: item.state, to: item.state }],
+          changes: [
+            { item: item.id, property: 'on_canvas', from: item.state, to: item.state, topic },
+          ],
         });
       }
       this.release(folder, from);
@@ -130,7 +173,13 @@ export class Canvas {
       now: this.ports.clock.now(),
       items,
       before: new Map(items.map((item) => [item.id, structuredClone(item)])),
+      fields: this.fields(folder),
+      conflicts: [],
     };
+  }
+
+  private fields(folder: string): Fields {
+    return new Fields((ref) => this.ports.subject(folder, ref));
   }
 
   private answer(folder: string, caller: CanvasCaller, command: CanvasCommand): CanvasResult {
@@ -151,7 +200,12 @@ export class Canvas {
     if (isStep(command.action)) step = takeBack(this.ports, run);
     else target = perform(this.ports, run);
     if (target) target.usedAt = run.now;
-    const changes = run.items.flatMap((item) => changesOf(run.before.get(item.id), item));
+    const changes = run.items.flatMap((item) =>
+      changesOf(run.before.get(item.id), item).map((change) => ({
+        ...change,
+        topic: run.fields.topic(item),
+      })),
+    );
     const changed = new Set(changes.map(({ item }) => item));
     this.save(
       run,
@@ -172,7 +226,8 @@ export class Canvas {
       run,
       run.items.filter((item) => changed.has(item.id) || item === target),
     );
-    return step?.conflicts.length ? { ...result, conflicts: step.conflicts } : result;
+    const conflicts = [...(step?.conflicts ?? []), ...run.conflicts];
+    return conflicts.length ? { ...result, conflicts } : result;
   }
 
   /** Items that left are saved first: they free their reference and number for the others. */
@@ -191,12 +246,13 @@ export class Canvas {
     };
   }
 
-  private presentation({ folder, items, screen }: Run) {
+  private presentation({ folder, items, screen, fields }: Run) {
     return {
       items,
       screen,
       selected: selectedItem(this.ports.db, folder),
-      subject: (ref: string) => this.ports.subject(folder, ref),
+      fields,
+      topics: topicsInUse(this.ports.topics(folder)),
     };
   }
 
@@ -205,7 +261,11 @@ export class Canvas {
     const run = this.load(folder, caller, command);
     const context = this.presentation(run);
     const ordered = [...run.items].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
-    const result = { seq: latestSeq(this.ports.db, folder), counts: counts(context) };
+    const result = {
+      seq: latestSeq(this.ports.db, folder),
+      counts: counts(context),
+      topics: topicList(context, ordered),
+    };
     if (command.since === undefined) {
       // The number of the last item goes on, also when earlier ones left in between.
       const rest = command.after

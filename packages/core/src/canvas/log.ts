@@ -9,6 +9,8 @@ export interface Change {
     'on_canvas' | 'place' | 'size' | 'layer' | 'shelved' | 'folded' | 'pinned' | 'zoom' | 'set';
   from: unknown;
   to: unknown;
+  /** The key of the topic that the item was in, empty without one. */
+  topic?: string | undefined;
 }
 
 /** The authenticated sender together with the name it reports. */

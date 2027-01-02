@@ -1,6 +1,6 @@
 import type { CanvasCommand } from '../contracts';
 import { InputError } from '../contracts';
-import { shown } from './arrange';
+import { placed } from './arrange';
 import { columns, inside, rows, type Rect } from './grid';
 import type { Item } from './items';
 import { raise } from './layers';
@@ -28,31 +28,42 @@ const zones: Record<Exclude<NonNullable<CanvasCommand['zone']>, 'center'>, Rect>
   all: full(0, columns),
 };
 
-/** The middle of the canvas at the size that the window has. */
+/** The middle of a screen page at the size that the window has. */
 const centered = ({ w, h }: Rect): Rect =>
   inside({ x: (columns - w) / 2, y: (rows - h) / 2, w, h });
 
+/** What the log says about the window that is tiled. */
+export interface Tiled {
+  /** Place and size from before the tiles, and whether they are from another topic. */
+  before: { place: Partial<Rect>; foreign: boolean } | undefined;
+  /** The row that the window stood in before it was tiled, while it still is. */
+  row: number | undefined;
+}
+
 /**
- * Fills a part of the canvas with a window and brings it to the front, or gives it back the place
- * and size from before it was tiled. No other window moves.
+ * Fills a part of one screen page of its topic with a window, counted from the row that it stands
+ * in, and brings it to the front. Or gives it back the place and size from before it was tiled.
+ * No other window moves. Returns false for a place from another topic, which stays as it is.
  */
 export function tile(
   items: readonly Item[],
   target: Item,
   command: CanvasCommand,
-  earlier: (item: Item) => Partial<Rect> | undefined,
-): void {
-  const rect = shown(target, command);
+  { before, row }: Tiled,
+): boolean {
+  const rect = placed(target, command);
   const { zone, restore } = command;
   if ((zone === undefined) === (restore === undefined))
     throw new InputError('tile needs one of zone and restore');
   const view = target.views.desk!;
   if (zone === undefined) {
-    const before = earlier(target);
     if (!before) throw new InputError(`${label(target)} has no size from before tiling`);
-    Object.assign(view, inside({ ...rect, ...before }));
+    if (before.foreign) return false;
+    Object.assign(view, inside({ ...rect, ...before.place }));
   } else {
-    Object.assign(view, zone === 'center' ? centered(rect) : zones[zone], { folded: false });
+    const area = zone === 'center' ? centered(rect) : zones[zone];
+    Object.assign(view, area, { y: (row ?? rect.y) + area.y, folded: false });
   }
   raise(items, target);
+  return true;
 }

@@ -31,6 +31,8 @@ export interface DocumentPorts {
   number(folder: string, ref: string): number | undefined;
   /** Tells of a new issue and of the one that it replaces. */
   published(sheet: PublishedSheet, replaced: string | undefined): void;
+  /** Tells of new content of an issue, which may stand in another topic. */
+  revised(folder: string, sender: { principal: string; name: string }, id: string): void;
   /** Takes a reference off the canvas for good. */
   release(folder: string, ref: string): void;
   /** Whether a decision of this sender names the sheet. */
@@ -173,7 +175,10 @@ export class Documents {
     if (prior.state !== 'current')
       throw new Conflict(`This issue is ${prior.state}. Publish a new edition`);
     if (value.basis) this.ports.release(prior.folder, prior.id);
-    return this.save({ ...prior, revision: prior.revision + 1, value });
+    const next = this.save({ ...prior, revision: prior.revision + 1, value });
+    const { principal, sender } = value;
+    this.ports.revised(prior.folder, { principal, name: sender }, prior.id);
+    return next;
   }
 
   /** Only the newest issue of a series can be current. */

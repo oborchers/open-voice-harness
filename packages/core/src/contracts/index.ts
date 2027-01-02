@@ -22,7 +22,7 @@ export type * from './http';
 export { textPage } from './text';
 export { firstStepsBlock, parseSteps, stepsLanguage } from './steps';
 export type { MarkdownTree, Step, StepFlow, Steps } from './steps';
-export { normalizeTopic, topicKey } from './topic';
+export { normalizeTopic, topicKey, topicsInUse } from './topic';
 export {
   joinsVoiceContribution,
   transcriptItemId,

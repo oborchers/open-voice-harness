@@ -55,12 +55,35 @@ canvas {"action": "open", "item": 3, "beside": 1}
 | `group`, `ungroup`               | `items` with `name`; `ungroup` also `name` alone      | Makes or dissolves a named set                         |
 | `shelve`                         | `item`, `items` or `set`; `others` for all the others | Minimizes into the shelf                               |
 | `zoom`                           | `item` with `percent`, `step` or `by_percent`         | Size of the content                                    |
-| `tidy`                           | `sizes`                                               | Arranges everything without a pin, without overlap     |
+| `tidy`                           | `item`, `sizes`                                       | Arranges what has no pin, in one topic or in all       |
 | `undo`, `redo`                   | `by`, `since`                                         | Takes back arrangements and restores them              |
 | `focus`, `enlarge`, `restore`    | `item`, `screen`                                      | Changes how a screen looks; not stored, not undone     |
 | `overview`                       | `show`, `screen`                                      | Shows all windows side by side; not stored, not undone |
 
-The desk screen has 96 columns and 54 rows; a window is at least 12 by 8. With `class: "phone"` only
+### Topics and places
+
+Each topic is a field of its own. `x` and `y` count from its top left corner. One screen page has 96
+columns and 54 rows, and a field grows downward past them; a window is at least 12 by 8 and at most
+one page. The topic comes from the decision, the sheet or the artifact. Spacing and case do not
+count, and items without a topic share one field. `list` names each item's `topic` and `area` and the
+`topics` in the order of their first use. An item without an area of its own takes the one that its
+topic was last used with.
+
+Decisions, series and sheets get a place as soon as they arrive, 32 by 18 cells, so that three fit
+beside each other. They stay in the inbox until someone opens them; `move`, `resize` and `tile` open
+them in the same command. A text of a conversation gets its place when it is opened.
+
+- **Answered.** An answered or finished item is `settled`: it holds no place, counts nowhere and has
+  no `where`. When it waits again it keeps its place, or takes the next gap if that is held by now.
+- **Another topic.** The item takes the first gap there, as a step with the action `topic` in the log.
+  No other item moves.
+- **History.** `undo`, `redo` and `tile` with `restore` never put back a place from another topic. They
+  report it in `conflicts`.
+- **Across topics.** A set moves by the same offset in every topic. `beside` passes over a neighbor of
+  another topic and takes a gap. `swap` is refused. `tile` fills a part of one screen page, counted
+  from the row of the item. Nothing goes into the shelf to make room.
+
+With `class: "phone"` only
 `list`, `open`, `close`, `pin`, `unpin`, `zoom`, `focus`, `enlarge`, `restore`, `undo` and `redo`
 work. `undo` never touches the answer to a question.
 
@@ -319,7 +342,13 @@ Upload such a file with `file_upload` or `POST /v1/files` and `"basis": true` in
 `file_download` takes its `file_id` alone.
 
 ```json
-{ "basis": true, "name": "offer.pdf", "media_type": "application/pdf", "size": 48213, "sha256": "…" }
+{
+  "basis": true,
+  "name": "offer.pdf",
+  "media_type": "application/pdf",
+  "size": 48213,
+  "sha256": "…"
+}
 ```
 
 Publish a sheet that only shows what a question rests on with `"basis": true`, then name its

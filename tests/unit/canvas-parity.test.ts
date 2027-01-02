@@ -47,7 +47,7 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
     ...[
       { item: 1, x: 10, y: 5 },
       { item: 1, edge: 'right' as const },
-      { item: 3, beside: 1 },
+      { item: 3, beside: 2 },
     ].map(plain),
     after({ set: 'plan', x: 20, y: 10 }, plan),
   ],
@@ -85,7 +85,11 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
   restore: [{}, { item: 1 }].map(plain),
   focus: [{ item: 1 }, {}].map(plain),
   overview: [{}, { show: false }].map(plain),
-  tidy: [after({}, moved), after({ sizes: 'default' as const }, moved)],
+  tidy: [
+    after({}, moved),
+    after({ sizes: 'default' as const }, moved),
+    after({ item: 1 }, moved),
+  ],
   undo: [
     after({}, moved),
     after({ by: 'local' }, moved),

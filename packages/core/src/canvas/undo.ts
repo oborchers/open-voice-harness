@@ -1,7 +1,15 @@
 import type { CanvasConflict, DatabasePort } from '../contracts';
 import { InputError } from '../contracts';
 import { inside } from './grid';
-import { lastStanding, markUndone, redoable, standing, type Logged } from './history';
+import {
+  lastStanding,
+  loggedTopic,
+  markUndone,
+  redoable,
+  standing,
+  topicMover,
+  type Logged,
+} from './history';
 import { freeNumber, loadGone, type Item } from './items';
 import { rectOf } from './layers';
 import { same, setValue, valueOf, type Author, type Change } from './log';
@@ -59,11 +67,19 @@ interface Reverting {
   later: readonly Logged[];
 }
 
+/** Whether a place or size to put back is one from another topic than the item is in now. */
+function elsewhere({ run }: Reverting, item: Item, { property, from, topic }: Change): boolean {
+  if ((property !== 'place' && property !== 'size') || from === null) return false;
+  return topic !== undefined && topic !== run.fields.topic(item);
+}
+
 /** Puts back one property of one command. Returns who stands in the way, if anyone does. */
 function revert(context: Reverting, item: Item, change: Change): string | undefined {
   const { author, later } = context;
   if (item.state === 'gone' && change.property !== 'on_canvas') return;
   if (same(valueOf(item, change), change.from) || homeless(item, change)) return;
+  if (elsewhere(context, item, change))
+    return topicMover(context.ports.db, context.run.folder, item.id);
   const by = blocker(item, change, author, later);
   if (by !== undefined) return by;
   const inTheWay =
@@ -83,14 +99,31 @@ function revertEntry(context: Reverting, entry: Logged): CanvasConflict[] {
 }
 
 /**
- * A place or size that came back beside a size or place that stayed can reach beyond the grid.
- * The window then moves only as far as needed, as it does on resize.
+ * A place or size that came back beside a size or place that stayed can reach beyond the side of
+ * the field. The window then moves only as far as needed, as it does on resize.
  */
 function keepInside(items: readonly Item[]): void {
   for (const item of items) {
     const rect = rectOf(item, 'desk');
     if (rect) Object.assign(item.views.desk!, inside(rect));
   }
+}
+
+/**
+ * An item that came back onto the canvas may still stand where it was in another topic. It takes a
+ * gap in its topic now, and the step says so.
+ */
+function followTopics(ports: CanvasPorts, run: Run): CanvasConflict[] {
+  return run.items.flatMap((item) => {
+    const { id, number } = item;
+    if (run.before.get(id)!.state !== 'gone' || !run.fields.holds(item)) return [];
+    const was = loggedTopic(ports.db, run.folder, id);
+    if (was === undefined || was === run.fields.topic(item)) return [];
+    run.fields.settle(run.items, item);
+    const by = topicMover(ports.db, run.folder, id);
+    const conflict = { item: id, ...(number !== null && { number }), property: 'place' as const };
+    return [{ ...conflict, by }];
+  });
 }
 
 /** Adds the items of these commands that left the canvas since. */
@@ -126,6 +159,7 @@ function undo(ports: CanvasPorts, run: Run): Step {
     return revertEntry({ ports, run, author: entry.author, later }, entry);
   });
   keepInside(run.items);
+  conflicts.push(...followTopics(ports, run));
   const undid = taken.map(({ seq }) => seq);
   return { conflicts, undid, mark: (seq) => markUndone(ports.db, undid, seq) };
 }
@@ -137,6 +171,7 @@ function redo(ports: CanvasPorts, run: Run): Step {
   withGone(ports.db, run, [entry]);
   const conflicts = revertEntry({ ports, run, author: entry.author, later: [] }, entry);
   keepInside(run.items);
+  conflicts.push(...followTopics(ports, run));
   return {
     conflicts,
     mark: (seq) => {

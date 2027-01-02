@@ -1,37 +1,27 @@
 import type { CanvasCommand } from '../contracts';
 import { InputError } from '../contracts';
-import { columns, inside, maxFitHeight, clamp, minHeight, minWidth, overlaps, rows } from './grid';
+import { bottomOf, type Fields } from './fields';
+import { clamp, columns, inside, maxFitHeight, minHeight, minWidth, overlaps, rows } from './grid';
 import type { Rect } from './grid';
 import type { Item } from './items';
-import { rectOf, shownOn } from './layers';
-import { sides } from './placement';
+import { rectOf } from './layers';
+import { gap, sides } from './placement';
 import { label } from './targets';
 
-export function shown(item: Item, command: CanvasCommand): Rect {
+const notThere = (item: Item, command: CanvasCommand) =>
+  new InputError(`${label(item)} is not on the canvas. Open it first to ${command.action} it`);
+
+/** The place that an item holds, on the canvas or still waiting for its first opening. */
+export function placed(item: Item, command: CanvasCommand): Rect {
   const rect = rectOf(item, 'desk');
-  if (item.state !== 'canvas' || item.views.desk!.shelved || !rect)
-    throw new InputError(
-      `${label(item)} is not on the canvas. Open it first to ${command.action} it`,
-    );
+  if (item.state === 'gone' || !rect || item.views.desk!.shelved) throw notThere(item, command);
   return rect;
 }
 
-/** Next to the neighbor where there is room, else over whatever lies there. */
-function nextTo(items: readonly Item[], moved: readonly Item[], next: Rect, rect: Rect): Rect {
-  const others = shownOn(items, 'desk')
-    .filter((item) => !moved.includes(item))
-    .flatMap((item) => rectOf(item, 'desk') ?? []);
-  const places = sides(next, rect);
-  const free = places.find((place) => !others.some((other) => overlaps(place, other)));
-  return free ?? places[0] ?? inside({ ...rect, x: next.x + next.w, y: next.y });
+export function shown(item: Item, command: CanvasCommand): Rect {
+  if (item.state !== 'canvas') throw notThere(item, command);
+  return placed(item, command);
 }
-
-const edges = {
-  left: { x: 0 },
-  right: { x: columns },
-  top: { y: 0 },
-  bottom: { y: rows },
-};
 
 /** The smallest rect that holds all of them. */
 function around(rects: readonly Rect[]): Rect {
@@ -42,36 +32,75 @@ function around(rects: readonly Rect[]): Rect {
   return { x, y, w, h };
 }
 
-function destination(
-  items: readonly Item[],
-  moved: readonly Item[],
-  from: Rect,
-  { command, neighbor }: { command: CanvasCommand; neighbor: Item | undefined },
-): Rect {
-  if (neighbor) {
-    if (moved.includes(neighbor)) throw new InputError('move needs a neighbor that stays');
-    return nextTo(items, moved, shown(neighbor, command), from);
+/** Shifts windows together, only as far as all of them stay inside their fields. */
+function shift(windows: readonly Item[], from: Rect, to: Rect): void {
+  const all = around(windows.map((item) => rectOf(item, 'desk')!));
+  const dx = clamp(to.x - from.x, -all.x, columns - all.x - all.w);
+  const dy = Math.max(to.y - from.y, -all.y);
+  for (const { views } of windows) {
+    views.desk!.x! += dx;
+    views.desk!.y! += dy;
   }
+}
+
+export interface Moving {
+  items: readonly Item[];
+  moved: readonly Item[];
+  command: CanvasCommand;
+  fields: Fields;
+}
+
+/** Next to the neighbor where there is room, else over whatever lies there. */
+function nextTo({ items, moved, fields }: Moving, next: Rect, rect: Rect): Rect {
+  const others = fields.taken(items, moved[0]!, moved);
+  const places = sides(next, rect);
+  const free = places.find((place) => !others.some((other) => overlaps(place, other)));
+  return free ?? places[0] ?? inside({ ...rect, x: next.x + next.w, y: next.y });
+}
+
+/** Without a neighbor in their topic the windows of each topic take a gap there. */
+function moveBeside(moving: Moving, neighbor: Item): void {
+  const { items, moved, command, fields } = moving;
+  if (moved.includes(neighbor)) throw new InputError('move needs a neighbor that stays');
+  const next = placed(neighbor, command);
+  const near = moved.filter((item) => fields.topic(item) === fields.topic(neighbor));
+  if (near.length) {
+    const from = around(near.map((item) => rectOf(item, 'desk')!));
+    shift(moved, from, nextTo({ ...moving, moved: near }, next, from));
+    return;
+  }
+  for (const topic of new Set(moved.map((item) => fields.topic(item)))) {
+    const group = moved.filter((item) => fields.topic(item) === topic);
+    const from = around(group.map((item) => rectOf(item, 'desk')!));
+    shift(group, from, gap(from, fields.taken(items, group[0]!, moved)));
+  }
+}
+
+function destination({ items, moved, command, fields }: Moving, from: Rect): Rect {
   const { x, y, edge } = command;
   if (x === undefined && y === undefined && !edge)
     throw new InputError('move needs x or y, an edge or beside');
-  return inside({ ...from, ...(edge ? edges[edge] : { x: x ?? from.x, y: y ?? from.y }) });
+  const floor = bottomOf(moved.flatMap((item) => fields.taken(items, item, moved)));
+  const edges = {
+    left: { x: 0 },
+    right: { x: columns },
+    top: { y: 0 },
+    bottom: { y: Math.max(rows, floor) - from.h },
+  };
+  const wanted = { ...from, ...(edge ? edges[edge] : { x: x ?? from.x, y: y ?? from.y }) };
+  // A window may go right below the lowest one, and one that stands lower stays.
+  return inside(wanted, Math.max(rows, floor + from.h, from.y + from.h));
 }
 
-/** Moves one window, or the windows of a set together so that they keep their places to each other. */
-export function move(
-  items: readonly Item[],
-  moved: readonly Item[],
-  command: CanvasCommand,
-  neighbor: Item | undefined,
-): void {
-  const rects = moved.map((item) => shown(item, command));
-  const from = around(rects);
-  const to = destination(items, moved, from, { command, neighbor });
-  moved.forEach((item, index) => {
-    const rect = rects[index]!;
-    Object.assign(item.views.desk!, { x: rect.x + to.x - from.x, y: rect.y + to.y - from.y });
-  });
+/**
+ * Moves one window, or the windows of a set together by the same offset, each in the field of its
+ * own topic.
+ */
+export function move(moving: Moving, neighbor: Item | undefined): void {
+  const { moved, command } = moving;
+  const from = around(moved.map((item) => placed(item, command)));
+  if (neighbor) moveBeside(moving, neighbor);
+  else shift(moved, from, destination(moving, from));
 }
 
 /** The new width and height in the one form that the command uses. */
@@ -86,17 +115,23 @@ function asked(command: CanvasCommand, { w, h }: Rect): [number, number] {
 }
 
 export function resize(target: Item, command: CanvasCommand): void {
-  const rect = shown(target, command);
+  const rect = placed(target, command);
   const [w, h] = asked(command, rect);
   const size = { w: clamp(w, minWidth, columns), h: clamp(h, minHeight, rows) };
   Object.assign(target.views.desk!, inside({ ...rect, ...size }));
 }
 
-export function swap(windows: readonly Item[], command: CanvasCommand): void {
+export function swap(windows: readonly Item[], command: CanvasCommand, fields: Fields): void {
   const [first, second] = windows;
   if (windows.length !== 2 || !first || !second)
     throw new InputError('swap needs two different items');
   const [a, b] = [shown(first, command), shown(second, command)];
+  if (fields.topic(first) !== fields.topic(second)) {
+    const named = (item: Item) => fields.subject(item.ref)?.topic || 'no topic';
+    throw new InputError(
+      `swap needs two items of one topic, because each topic has its own places: ${label(first)} is in ${named(first)}, ${label(second)} in ${named(second)}`,
+    );
+  }
   Object.assign(first.views.desk!, b);
   Object.assign(second.views.desk!, a);
 }

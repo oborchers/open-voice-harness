@@ -12645,7 +12645,7 @@
         },
         "item": {
           "$ref": "#/$defs/CanvasItemRef",
-          "description": "The one item the action is about. Omit for list, overview, tidy, undo, redo, for actions that take items, and with focus to clear the focus."
+          "description": "The one item the action is about. Omit for list, overview, undo, redo, for actions that take items, with focus to clear the focus and with tidy to arrange every topic."
         },
         "items": {
           "type": "array",
@@ -12675,16 +12675,16 @@
         },
         "beside": {
           "$ref": "#/$defs/CanvasItemRef",
-          "description": "With open and move: place the item next to this one. Omit without a neighbor."
+          "description": "With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. Omit without a neighbor."
         },
         "x": {
           "type": "integer",
-          "description": "With move: column of the left edge, from 0 to 95. Omit with edge or beside.",
+          "description": "With move: column of the left edge in the topic, from 0 to 95. Omit with edge or beside.",
           "minimum": 0
         },
         "y": {
           "type": "integer",
-          "description": "With move: row of the top edge, from 0 to 53. Omit with edge or beside.",
+          "description": "With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. Omit with edge or beside.",
           "minimum": 0
         },
         "edge": {
@@ -12712,7 +12712,7 @@
             "all",
             "center"
           ],
-          "description": "With tile: the part of the canvas to fill. Omit with restore."
+          "description": "With tile: the part of one screen page of the topic to fill, counted from the row of the item. Omit with restore."
         },
         "w": {
           "type": "integer",
@@ -12905,9 +12905,21 @@
           "type": "string",
           "description": "Who brought what the item shows. Absent if unknown."
         },
+        "topic": {
+          "type": "string",
+          "description": "The subject that the item belongs to. Each topic has its own field for places. Absent without one."
+        },
+        "area": {
+          "type": "string",
+          "description": "The part of life or work: its own, else the one last used with its topic. Absent without one."
+        },
+        "settled": {
+          "const": true,
+          "description": "Answered or finished: out of sight and holding no place until it waits for the user again. Absent otherwise."
+        },
         "where": {
           "type": "string",
-          "description": "Place of the window in words, such as top left. Absent unless it shows as a window."
+          "description": "Place of the window within its topic in words, such as top left. Absent unless it shows as a window."
         },
         "size": {
           "type": "string",
@@ -12933,7 +12945,7 @@
       "required": ["id", "ref", "kind", "title", "on_canvas", "pinned", "views"]
     },
     "CanvasConflict": {
-      "description": "A property that undo or redo left as it is.",
+      "description": "A property that undo, redo or the restore of a tile left as it is.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -12960,7 +12972,7 @@
         },
         "by": {
           "type": "string",
-          "description": "Who changed the property later."
+          "description": "Who changed the property later, or moved the item to another topic."
         }
       },
       "required": ["item", "property", "by"]
@@ -13040,6 +13052,11 @@
             "$ref": "#/$defs/CanvasChange"
           },
           "description": "With since: what others changed."
+        },
+        "topics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DecisionTopic" },
+          "description": "With list: the topics of the items, in the order of their first use."
         },
         "counts": {
           "$ref": "#/$defs/CanvasCounts"

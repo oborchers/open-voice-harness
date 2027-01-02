@@ -1,6 +1,6 @@
-import { columns, minHeight, minWidth, overlaps, rows, type Rect, type Size } from './grid';
+import { columns, overlaps, type Rect, type Size } from './grid';
 
-const inGrid = ({ x, y, w, h }: Rect) => x >= 0 && y >= 0 && x + w <= columns && y + h <= rows;
+const inField = ({ x, y, w }: Rect) => x >= 0 && y >= 0 && x + w <= columns;
 const free = (rect: Rect, taken: readonly Rect[]) => !taken.some((other) => overlaps(rect, other));
 
 /** The four places next to a window: right, left, below and above. */
@@ -10,22 +10,19 @@ export function sides(next: Rect, { w, h }: Size): Rect[] {
     { x: next.x - w, y: next.y, w, h },
     { x: next.x, y: next.y + next.h, w, h },
     { x: next.x, y: next.y - h, w, h },
-  ].filter(inGrid);
+  ].filter(inField);
 }
 
-/** The first free place from the top left. */
-export function gap({ w, h }: Size, taken: readonly Rect[]): Rect | undefined {
-  for (let y = 0; y + h <= rows; y++)
+/** The first free place from the top left. A field grows downward, so there is always one. */
+export function gap({ w, h }: Size, taken: readonly Rect[]): Rect {
+  const floor = Math.max(0, ...taken.map((rect) => rect.y + rect.h));
+  for (let y = 0; y < floor; y++)
     for (let x = 0; x + w <= columns; x++) {
       const rect = { x, y, w, h };
       if (free(rect, taken)) return rect;
     }
+  return { x: 0, y: floor, w, h };
 }
-
-const smaller = ({ w, h }: Size): Size => ({
-  w: Math.max(minWidth, Math.round((w * 2) / 3)),
-  h: Math.max(minHeight, Math.round((h * 2) / 3)),
-});
 
 export interface Wanted extends Size {
   /** The place the window had before. */
@@ -35,13 +32,13 @@ export interface Wanted extends Size {
 
 /**
  * A place for a window that covers none of the taken ones: next to the named neighbor, else where
- * it stood before, else the first gap. It gets smaller before it gets no place at all.
+ * it stood before, else the first gap.
  */
-export function freePlace(wanted: Wanted, taken: readonly Rect[]): Rect | undefined {
-  const { at, beside } = wanted;
-  for (const size of [{ w: wanted.w, h: wanted.h }, smaller(wanted)]) {
-    const preferred = [...(beside ? sides(beside, size) : []), ...(at ? [{ ...at, ...size }] : [])];
-    const found = preferred.find((rect) => inGrid(rect) && free(rect, taken)) ?? gap(size, taken);
-    if (found) return found;
-  }
+export function freePlace({ w, h, at, beside }: Wanted, taken: readonly Rect[]): Rect {
+  const size = { w, h };
+  const preferred = [
+    ...(beside ? sides(beside, size) : []),
+    ...(at ? [{ x: at.x, y: at.y, ...size }] : []),
+  ];
+  return preferred.find((rect) => inField(rect) && free(rect, taken)) ?? gap(size, taken);
 }

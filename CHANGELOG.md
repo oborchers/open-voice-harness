@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Every topic has its own places on the canvas
+
+- A place now counts within the topic of an item. Each topic is a field of its own, 96 columns wide, that grows downward; 54 rows are one screen page. Items without a topic share one field. Overlap, `covered_by`, `tidy` and the tiles apply within a topic. See [canvas](docs/canvas.md#topics-and-places).
+- Decisions, series and sheets get a place as soon as they arrive, three beside each other. `move`, `resize` and `tile` open them in the same command. What waits from before gets a place at the next start with the preview on.
+- Nothing goes into the shelf to make room any more, neither on `open` nor on `tidy`.
+- An answered decision holds no place and counts nowhere until it waits again. A change of topic moves only that item, as a step of its own in the log.
+- `undo` and the restore of a tile keep a place from another topic and report a conflict. `swap` across topics is refused with its reason.
+- API: items carry `topic`, `area` and `settled`, `list` returns `topics`, and `tidy` takes `item` to arrange only its topic.
+
 ### Files and sheets beside a question
 
 - With the canvas preview on, a question shows what it rests on: PDF, picture and HTML page right on the card, any other file with its name and a download. Agents upload such a file for the working folder with `file_upload` and `basis: true`, without a conversation, and name it in `refs`. Only you and that agent read it. See [canvas](docs/canvas.md#what-a-question-rests-on).
