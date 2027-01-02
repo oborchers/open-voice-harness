@@ -10495,7 +10495,11 @@
       "properties": {
         "conversation_id": {
           "$ref": "#/$defs/ConversationId",
-          "description": "Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one."
+          "description": "Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one, and always with basis."
+        },
+        "basis": {
+          "type": "boolean",
+          "description": "true keeps the file with the working folder instead of a conversation, as the basis of a decision or sheet: name its upl_ ID in their refs. Nothing opens and nothing is announced. Do not send conversation_id with it. Omit for a file of a conversation."
         },
         "name": {
           "type": "string",
@@ -10562,11 +10566,11 @@
       "properties": {
         "conversation_id": {
           "$ref": "#/$defs/ConversationId",
-          "description": "Conversation that holds the file."
+          "description": "Conversation that holds the file. Omit it for a file that you uploaded with basis."
         },
         "file_id": { "$ref": "#/$defs/AttachmentId", "description": "upl_ ID of the file." }
       },
-      "required": ["conversation_id", "file_id"]
+      "required": ["file_id"]
     },
     "FileDownloadTicket": {
       "type": "object",
@@ -10581,15 +10585,7 @@
         "download_url": { "type": "string" },
         "expires_at": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "file_id",
-        "conversation_id",
-        "name",
-        "media_type",
-        "size",
-        "download_url",
-        "expires_at"
-      ]
+      "required": ["file_id", "name", "media_type", "size", "download_url", "expires_at"]
     },
     "AttachmentContent": {
       "type": "object",
@@ -13126,7 +13122,7 @@
         },
         "ref": {
           "type": "string",
-          "description": "dec_, doc_ or art_ ID that shows the option. Omit without one.",
+          "description": "dec_, doc_, art_ or upl_ ID that shows the option. Omit without one.",
           "minLength": 1,
           "maxLength": 200
         },
@@ -13375,7 +13371,7 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "description": "What the user should look at. Show content as an artifact and name it here. Omit without one."
+          "description": "What the user should look at, shown beside the question: art_ texts, doc_ sheets that you published with basis, and upl_ files that you uploaded with basis. Omit without one."
         },
         "deadline": {
           "type": "string",
@@ -13912,11 +13908,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "description": "A decision key or a dec_ ID.",
+            "description": "A decision key, a dec_ ID or the upl_ ID of a file to show.",
             "minLength": 1,
             "maxLength": 200
           },
-          "description": "Decisions that the text is about. They show with their state, so do not copy their questions. Omit without one."
+          "description": "Decisions that the text is about, which show with their state, so do not copy their questions, and upl_ files that you uploaded with basis, which show under the text. Omit without one."
+        },
+        "basis": {
+          "type": "boolean",
+          "description": "true for a sheet that only shows what a decision rests on: it never shows on its own, also not before the decision arrives. Name its doc_ ID in the refs of the decision. Omit for a sheet to read."
         },
         "topic": {
           "$ref": "#/$defs/Topic",
@@ -14004,6 +14004,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "basis": {
+          "type": "boolean",
+          "description": "true when it never shows on its own: it was published with basis, or a decision of its sender names it."
         },
         "topic": {
           "$ref": "#/$defs/Topic"
@@ -14634,14 +14638,14 @@
       "post": {
         "request": "FileUpload",
         "response": "FileUploadTicket",
-        "description": "Get a one-time address for the bytes of a new file of a conversation. It is valid for 10 minutes.",
+        "description": "Get a one-time address for the bytes of a new file of a conversation, or with basis of the working folder. It is valid for 10 minutes.",
         "errors": { "404": "Error", "409": "Error" }
       }
     },
     "/v1/files/{file}": {
       "get": {
         "response": "FileDownloadTicket",
-        "description": "Get an address for the bytes of a file of a conversation. It is valid for 10 minutes.",
+        "description": "Get an address for the bytes of a file of a conversation, or without conversation_id of a file of the working folder. It is valid for 10 minutes.",
         "parameters": [
           {
             "in": "path",
@@ -14652,10 +14656,26 @@
           {
             "in": "query",
             "name": "conversation_id",
-            "required": true,
+            "required": false,
             "schema": { "$ref": "#/$defs/ConversationId" }
           }
         ],
+        "errors": { "404": "Error" }
+      }
+    },
+    "/v1/files/{file}/content": {
+      "get": {
+        "response": "",
+        "description": "Read the bytes of a file of the working folder, as the user or as the sender who uploaded it.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": { "$ref": "#/$defs/AttachmentId" }
+          }
+        ],
+        "binary": true,
         "errors": { "404": "Error" }
       }
     },
@@ -15795,7 +15815,7 @@
     },
     "file_upload": {
       "input": "FileUpload",
-      "description": "Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. The answer names the conversation_id that gets it. Uploading shows nothing to the user."
+      "description": "Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. The answer names the conversation_id that gets it. Uploading shows nothing to the user. For the basis of a decision or sheet send basis instead of conversation_id."
     },
     "file_download": {
       "input": "FileLookup",
@@ -15825,7 +15845,7 @@
   "x-document-tools": {
     "document_put": {
       "input": "DocumentPut",
-      "description": "Publish a sheet for the user to read, such as a morning briefing, in Markdown, that belongs to no conversation. Only text is required. Give it a series when later issues should replace it; without edition you get a new one. It shows on the canvas and stays until you or the user finish it. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put."
+      "description": "Publish a sheet for the user to read, such as a morning briefing, in Markdown, that belongs to no conversation. Only text is required. Give it a series when later issues should replace it; without edition you get a new one. It shows on the canvas and stays until you or the user finish it. A sheet that only shows what a decision rests on takes basis, and the decision names its doc_ ID in refs; a sheet named there never shows on its own. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put."
     },
     "document_read": {
       "input": "DocumentRead",

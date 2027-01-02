@@ -1,4 +1,8 @@
 import type { Store } from '@ovh/core';
+import { BasisFiles } from '../../platform/basis-files';
+import { scheduler } from '../../platform/provider';
+import { bytesHash } from '../../platform/runtime';
+import { basisRetention } from '../basis-retention';
 import type { SessionId } from '@ovh/core/contracts';
 import { clientFiles } from '../client-files';
 import type { configuration } from '../configuration';
@@ -14,5 +18,9 @@ export function fileServices(
 ) {
   const attachments = attachmentFiles(loaded);
   cleanup.unshift(followFiles({ store, files: attachments, folder: loaded.cwd }));
-  return { attachments, files: clientFiles(store, loaded, attachments, current) };
+  const folder = bytesHash(Buffer.from(loaded.cwd)).slice(0, 32);
+  const basis = new BasisFiles(`${loaded.home}/state/basis-files/${folder}`);
+  const retention = { store, folder: loaded.cwd, files: basis, now: Date.now };
+  cleanup.unshift(basisRetention(retention, scheduler));
+  return { attachments, files: clientFiles(store, loaded, attachments, basis, current) };
 }

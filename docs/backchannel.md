@@ -389,6 +389,11 @@ otherwise with the loopback address the request used. Forwarding headers never c
 conversation. An unknown file, another conversation and another working folder give no
 file.
 
+A file that a decision or sheet rests on belongs to the working folder instead: send
+`basis: true` without a `conversation_id`, as [the canvas page](canvas.md#what-a-question-rests-on)
+describes. `GET /v1/files/{file_id}` and `file_download` then take the file ID alone, and only its
+sender and the user read it.
+
 #### Files with a notice
 
 `notify` takes `files`: 1 to 10 file IDs of the destination conversation. `text` stays

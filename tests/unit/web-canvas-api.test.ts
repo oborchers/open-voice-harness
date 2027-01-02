@@ -58,3 +58,22 @@ test('an answer is taken, refused with the reason, or not known to have arrived'
   expect(send()).rejects.toBeInstanceOf(ApiError);
   expect(asked[0]).toEqual({ path: `/v1/decisions/${decisionId(1)}/answer`, body: answer });
 });
+
+test('a sheet and a file that a question points to are read by their IDs', async () => {
+  const { api, asked } = server([
+    Response.json({ id: 'doc_1' }),
+    Response.json({ file_id: 'upl_1' }),
+    new Response('bytes'),
+    new Response('{"error":"File not found"}', { status: 404 }),
+  ]);
+  await api.document('doc_1');
+  await api.basisFile('upl_1');
+  expect(await (await api.basisBytes('upl_1')).text()).toBe('bytes');
+  expect(await api.basisBytes('upl_2').catch((error: unknown) => error)).toBeInstanceOf(ApiError);
+  expect(asked.map(({ path }) => path)).toEqual([
+    '/v1/documents/doc_1',
+    '/v1/files/upl_1',
+    '/v1/files/upl_1/content',
+    '/v1/files/upl_2/content',
+  ]);
+});

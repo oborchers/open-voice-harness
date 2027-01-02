@@ -7,14 +7,19 @@ import { Markdown } from '../markdown';
 import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { stamp } from './model';
+import { Files } from './refs';
 
 const documentsKey = ['documents'] as const;
 
-/** The current documents of the working folder, newest first. */
+/** A sheet that is only a basis shows beside its question and not here. */
+const toRead = (sheets: Sheet[]) => sheets.filter((sheet) => !sheet.basis);
+
+/** The current documents of the working folder that wait to be read, newest first. */
 export function useDocuments({ api }: Ports, enabled: boolean) {
   return useQuery({
     queryKey: documentsKey,
     queryFn: () => api.documents(),
+    select: toRead,
     enabled,
     refetchOnMount: 'always',
   });
@@ -171,6 +176,7 @@ export function SheetCard({
   const basis = (
     <div className="flex min-w-0 flex-col gap-3">
       <Markdown text={sheet.text} />
+      <Files ports={ports} ids={sheet.refs} />
       <Named sheet={sheet} open={open} />
     </div>
   );
