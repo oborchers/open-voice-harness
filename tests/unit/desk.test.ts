@@ -125,6 +125,33 @@ test('a number from the state means the member that waits, not one put off befor
   expect(decisions.get(folder, second.id).state).toBe('answered');
 });
 
+test('the state moves the number of a series on, without counting an approval as shown', () => {
+  const { put, list, brief, answer, decisions } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  const first = put({ key: 'one', series });
+  const second = put({ ...approval, series });
+  list();
+  // The user puts the first one off on the screen: the state now names the second.
+  decisions.answer(folder, first.id, { revision: 1, kind: 'later', request_id: 'app' }, 'hand');
+  expect(brief().decisions!.next.question).toBe(approval.question);
+  expect(answer('1', { option_ids: ['send'] }).not_sent).toContain('not shown');
+  expect(decisions.get(folder, second.id).state).toBe('open');
+  expect(decisions.get(folder, first.id).answer).toMatchObject({ kind: 'later' });
+});
+
+test('a list keeps the ID of each decision that shares its number', () => {
+  const { put, list, read } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  put({ key: 'one', series });
+  const second = put({ key: 'two', question: 'And the second?', series });
+  put({ key: 'alone', question: 'Alone?' });
+  const [shared, single] = list().then!;
+  expect(shared).toMatchObject({ id: second.id, number: 1 });
+  expect(single).toMatchObject({ question: 'Alone?' });
+  expect(single).not.toHaveProperty('id');
+  expect(read(shared!.id!)).toMatchObject({ question: 'And the second?' });
+});
+
 test('a decision whose card was closed goes to the model under its ID', () => {
   const { put, brief, answer, store } = call();
   const { id, number } = put();

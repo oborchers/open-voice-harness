@@ -32,12 +32,13 @@ function beforeYes({ approval }: Decision['content']) {
   return given({ action, account, recipients, attachments: files });
 }
 
-/** The line of a decision in a list. */
-export function decisionLineOf(decision: Decision) {
+/** The line of a decision in a list, with its ID when the number alone does not name it. */
+export function decisionLineOf(decision: Decision, shared = false) {
   const { content, report, state } = decision;
   const { question, area, topic, deadline, recommendation } = content;
   return given({
     ...named(decision),
+    ...(shared && { id: decision.id }),
     question: clip(question, 300),
     area,
     topic,

@@ -89,6 +89,10 @@ export class Desk {
     const waiting = this.waiting(folder, call.scope);
     const sheets = this.sheets(folder, call.scope);
     const scope = call.scope ? { only: call.scope } : {};
+    // The number now means this one, also when another of its series had it before. It was named,
+    // not shown: an approval still has to be.
+    const top = waiting[0];
+    if (top?.number) call.numbers.set(String(top.number), top.id);
     // Only one decision, so that there is one thing to mistake; the others come with a list.
     return {
       ...((waiting.length || call.scope) && {
@@ -132,10 +136,19 @@ export class Desk {
       ...(call.scope && { only: call.scope }),
       open: waiting.length,
       ...(first && { first: this.show(folder, call, first) }),
-      then: waiting.slice(from, end).map(decisionLineOf),
+      then: this.lines(folder, waiting.slice(from, end)),
       ...(waiting.length > end && { nextOffset: end }),
       sheets: sheets.slice(0, listed).map(sheetLineOf),
     };
+  }
+
+  /** Lines of a list. Under a number that several open decisions share, each keeps its ID. */
+  private lines(folder: string, decisions: Decision[]) {
+    const numbers = this.open(folder).map(({ number }) => number);
+    return decisions.map((decision) => {
+      const { number } = decision;
+      return decisionLineOf(decision, numbers.indexOf(number) !== numbers.lastIndexOf(number));
+    });
   }
 
   /**
@@ -265,7 +278,7 @@ export class Desk {
       open: 0,
       next: null,
       ...(call.scope && { finished: call.scope }),
-      ...(due.length && { due_elsewhere: due.map(decisionLineOf) }),
+      ...(due.length && { due_elsewhere: this.lines(folder, due) }),
     };
   }
 
