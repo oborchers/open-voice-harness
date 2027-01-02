@@ -16,6 +16,7 @@ import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
 import { canvasParts } from './canvas-parts';
 import { canvasSubject, decisionLine, folderTopics } from './canvas-subjects';
+import { itemsOf, orderThing, type FolderFiles } from './order-things';
 import { Desk } from './desk';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
@@ -35,7 +36,7 @@ export class Workspace {
   readonly documents: Documents;
   readonly desk: Desk;
   private canvasOn = () => false;
-  private fileName: (id: string) => string | undefined = () => undefined;
+  private files: FolderFiles = () => undefined;
   private readonly db: DatabasePort;
   private readonly clock: Clock;
   constructor(
@@ -53,13 +54,19 @@ export class Workspace {
       transaction: (work) => kernel.transaction(work),
       mutate: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
       announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
-      subject: (folder, ref) => canvasSubject(db, folder, ref),
+      subject: (folder, ref) => canvasSubject({ db, file: (id) => this.files(id) }, folder, ref),
       topics: (folder) => folderTopics(db, folder),
       parts: canvasParts(db, {
         decision: (folder, id) => this.decisions.get(folder, id),
-        file: (id) => this.fileName(id),
+        file: (id) => this.files(id),
       }),
       callSince: (folder) => this.callSince(folder),
+      orders: {
+        give: (...order) => this.decisions.orders.give(...order),
+        withdraw: (...order) => this.decisions.orders.withdraw(...order),
+        latest: (folder, ref) => this.decisions.orders.latest(folder, ref),
+        recipients: (folder) => this.decisions.orders.recipients(folder),
+      },
     });
     this.decisions = new Decisions({
       ...ports,
@@ -73,6 +80,16 @@ export class Workspace {
         ...documentRecords.topics(folder),
       ],
       saved: (prior, next) => this.decisionSaved(prior, next),
+      describe: (folder, ref) =>
+        orderThing(
+          { db, record: (id) => kernel.record(id), file: (id) => this.files(id) },
+          folder,
+          ref,
+        ),
+      sent: (folder, refs) => {
+        const items = itemsOf(db, folder, refs);
+        if (items.length) this.inbox().announce(folder, items);
+      },
     });
     this.documents = new Documents({
       db,
@@ -105,11 +122,11 @@ export class Workspace {
   followPreview(on: () => boolean): void {
     this.canvasOn = on;
   }
-  /** The server says what an uploaded file of the working folder is called. */
-  followBasisNames(name: (id: string) => string | undefined): void {
-    this.fileName = name;
+  /** The server says what it holds about an uploaded file of the working folder. */
+  followBasisFiles(files: FolderFiles): void {
+    this.files = files;
   }
-  /** What decisions and sheets still say, which keeps a file or a sheet that is only a basis. */
+  /** What still says a file or sheet of the working folder, which keeps it. */
   basisUse(folder: string) {
     return basisUse(this.db, folder);
   }

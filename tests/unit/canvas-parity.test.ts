@@ -42,6 +42,9 @@ const asked = (command: object): Variant =>
 const shifted: CanvasCommand = { action: 'move', item: 1, x: 100, y: 50, class: 'bench' };
 const plan: CanvasCommand = { action: 'group', items: [1, 2], name: 'plan' };
 const moved: CanvasCommand = { action: 'move', item: 1, x: 10, y: 5 };
+/** Stands for the order that the scene gave, whose ID is new in each. */
+const theOrder = 'the order';
+const handedOn: CanvasCommand = { action: 'send', item: 1, to: 'planner', text: 'Fix it' };
 
 /** Every variant of every action, on the scene below. */
 const variants: Record<CanvasCommand['action'], Variant[]> = {
@@ -126,6 +129,13 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
     after({ item: 1 }, moved),
     onBench({}, shifted),
   ],
+  send: [
+    ...[
+      { items: [1, 2], to: 'planner', text: 'Fix the heading' },
+      { item: 3, to: 'website-main', text: 'Look at it' },
+    ].map(plain),
+  ],
+  withdraw: [after({ order: theOrder }, handedOn)],
   undo: [
     after({}, moved),
     after({ by: 'local' }, moved),
@@ -163,6 +173,8 @@ const unreached = [
   'tidy',
   'undo',
   'redo',
+  'send',
+  'withdraw',
 ];
 
 /** Items 1 to 3 on the canvas, item 4 in the inbox and one text that the canvas does not know. */
@@ -214,6 +226,11 @@ const ways: Record<'core' | 'rest' | 'mcp', Way> = {
     }),
 };
 
+const sentOrder = ({ store }: Scene) =>
+  store.workspace.canvas
+    .run(folder, watcher, { action: 'list' })
+    .items.flatMap(({ sent }) => sent?.order ?? [])[0]!;
+
 /** What the user would find: every item with its place, and the log of what others did. */
 const state = ({ store }: Scene) => [
   store.workspace.canvas.run(folder, watcher, { action: 'list' }),
@@ -236,6 +253,7 @@ async function outcome(way: Way, command: CanvasCommand, variant?: Variant) {
   // Undo since a point takes back what others did, so the one who undoes is someone else.
   const given = {
     ...command,
+    ...(command.order === theOrder && { order: sentOrder(at) }),
     ...(command.ref === fresh && { ref: at.ref }),
     ...(variant?.asUser && { sender: 'someone' }),
   };

@@ -11,6 +11,8 @@ export interface Lay {
   window: (part: string) => BenchWindow | undefined;
   /** Shows the question as its card, which holds everything in sight. */
   card: () => void;
+  /** Of the question's own window: what its menu holds to send it, and where it went. */
+  sending?: { more: ReactNode; sent: string | undefined } | undefined;
 }
 
 export const LayContext = createContext<Lay | undefined>(undefined);
@@ -27,9 +29,17 @@ export function Handle({ className, children }: { className: string; children: R
   const lay = useLay();
   const { name, window } = useContext(PieceContext);
   if (!lay || !window) return <div className={className}>{children}</div>;
+  const own = window.part ? undefined : lay.sending;
   return (
-    <WindowHead bench={lay.bench} window={window} name={name} className={className}>
+    <WindowHead
+      bench={lay.bench}
+      window={window}
+      name={name}
+      more={own?.more}
+      className={className}
+    >
       {children}
+      {own?.sent && <span className="truncate text-sm text-muted">{own.sent}</span>}
     </WindowHead>
   );
 }

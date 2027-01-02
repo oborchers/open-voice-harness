@@ -8,7 +8,12 @@ import type { CanvasSubject } from './ports';
 const autoSize: Size = { w: 32, h: 18 };
 
 /** What gets a place as soon as it arrives. A text of a conversation gets one when it is opened. */
-const arriving: ReadonlySet<CanvasSubject['kind']> = new Set(['decision', 'series', 'document']);
+const arriving: ReadonlySet<CanvasSubject['kind']> = new Set([
+  'decision',
+  'series',
+  'document',
+  'file',
+]);
 
 /**
  * Each topic is a field of its own, as wide as the screen. It grows downward and places count from

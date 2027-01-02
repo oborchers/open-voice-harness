@@ -25,10 +25,13 @@ function byKeys(event: KeyboardEvent<HTMLDivElement>) {
  */
 export function CardMenu({
   groups,
+  more,
   bare,
   children,
 }: {
   groups: MenuEntry[][];
+  /** What follows the entries, such as a submenu. */
+  more?: ReactNode;
   /** The child is the place of the menu itself, without a box around it. */
   bare?: boolean;
   children: ReactNode;
@@ -62,6 +65,7 @@ export function CardMenu({
               ))}
             </ContextMenu.Group>
           ))}
+          {more}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

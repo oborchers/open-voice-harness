@@ -54,8 +54,21 @@ export function usePlaces({ api, env }: Ports, enabled: boolean) {
     void send({ action: 'swap', items: [first.item!, second.item!] });
   }
 
+  /** Runs a command whose refusal the user reads. */
+  async function hand(command: CanvasCommand): Promise<string | undefined> {
+    try {
+      await api.canvasCommand(command).catch(() => api.canvasCommand(command));
+    } catch (error) {
+      return (error as Error).message;
+    } finally {
+      await client.invalidateQueries({ queryKey: placesKey });
+    }
+    return undefined;
+  }
+
   return {
     canvas: query.data,
+    hand,
     swap,
     /** Takes back the last arrangement of the user. */
     undo: () => void send({ action: 'undo', by: 'user' }),

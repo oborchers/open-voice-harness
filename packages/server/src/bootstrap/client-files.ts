@@ -15,7 +15,7 @@ import type { BasisFiles } from '../platform/basis-files';
 import { basisTransfers } from './client-basis-files';
 import type { ArtifactSender } from '../ingress/artifact-client';
 import { senderConversation } from './message-routing';
-import { transferPath, type ClientFiles } from '../ingress/file-client';
+import { transferPath, type ClientFiles, type DroppedFile } from '../ingress/file-client';
 
 const lifetime = 10 * 60 * 1000;
 /** The image types whose bytes are recognised, so a wrong label is refused. */
@@ -152,6 +152,17 @@ async function upload(files: Files, credential: ArtifactSender, input: FileUploa
   return { ...named, upload_url: url, expires_at };
 }
 
+/** A file that the user dropped on the canvas: it belongs to the folder and no conversation. */
+function drop(files: Files, file: DroppedFile, bytes: Uint8Array): AttachmentId {
+  const { name, mediaType, topic, area } = file;
+  if (!bytes.length) throw new InvalidInput('The file is empty');
+  checkUpload(files, { name, media_type: mediaType, size: bytes.length, sha256: '', basis: true });
+  const id = parseId('upl', identity.next('upl'));
+  const placed = { ...(topic && { topic }), ...(area && { area }) };
+  files.basis.keep({ id, name, mediaType, principal: 'user', sender: 'user', ...placed }, bytes);
+  return id;
+}
+
 /** What a download address names, as the caller may see it. */
 function found(files: Files, lookup: FileLookup, principal: string | undefined) {
   const { conversation_id, file_id } = lookup;
@@ -204,7 +215,9 @@ export function clientFiles(
   current: () => SessionId,
 ): ClientFiles {
   const open = addresses(config.values.server.public_url);
-  const transfers = basisTransfers(basis);
+  const transfers = basisTransfers(basis, (principal, file) =>
+    store.workspace.decisions.orders.grants(folder, principal, file),
+  );
   const files = { store, folder, attachments, basis: transfers, open, current };
   function download(input: FileLookup, host: string, principal: string | undefined) {
     const match = found(files, input, principal);
@@ -215,6 +228,8 @@ export function clientFiles(
     return { ...file, download_url: url, expires_at };
   }
   return {
+    maxDropBytes: attachments.policy.maxBytes!,
+    drop: (file, bytes) => drop(files, file, bytes),
     upload: (credential, input, host) => upload(files, credential, input, host),
     download,
     receiver: (secret) => receiver(files, secret),

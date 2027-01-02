@@ -14,6 +14,8 @@ function summary(path: string) {
   return {
     version: one('PRAGMA user_version')!['user_version'],
     eventCursor: one("SELECT seq FROM sqlite_sequence WHERE name='events'")?.['seq'] ?? 0,
+    decisionCursor:
+      one("SELECT seq FROM sqlite_sequence WHERE name='decision_entries'")?.['seq'] ?? 0,
     retentionFloor: one('SELECT floor FROM retention')?.['floor'],
     rows: Object.fromEntries(
       tables.map(({ name }) => [name, one(`SELECT count(*) AS count FROM "${name}"`)!['count']]),
@@ -34,6 +36,7 @@ const milliseconds = Math.round(performance.now() - started);
 const after = summary(path);
 console.log(`Schema ${before.version} to ${after.version} in ${milliseconds} ms, backup included.`);
 console.log(`Event cursor ${before.eventCursor} to ${after.eventCursor}.`);
+console.log(`Decision log cursor ${before.decisionCursor} to ${after.decisionCursor}.`);
 console.log(`Retention floor ${before.retentionFloor} to ${after.retentionFloor}.`);
 console.table(
   Object.keys(after.rows).map((table) => ({

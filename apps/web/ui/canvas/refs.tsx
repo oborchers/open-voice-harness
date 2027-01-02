@@ -181,8 +181,8 @@ export function BasisBody({ ports: { api }, file }: { ports: Ports; file: FileDo
   );
 }
 
-/** A file of the working folder that a question or sheet points to. */
-function BasisFile({ ports, id, option }: Reference & { ports: Ports }) {
+/** A file of the working folder that a question or sheet points to, or that has its own card. */
+export function BasisFile({ ports, id, option }: Reference & { ports: Ports }) {
   const { data, isError, refetch } = useQuery<FileDownloadTicket>(fileQuery(ports, id));
   const content = () => {
     if (isError && !data) return <Failed retry={refetch} />;

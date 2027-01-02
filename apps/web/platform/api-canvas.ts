@@ -46,6 +46,14 @@ export interface CanvasApi {
    */
   canvasItems(surface?: 'bench'): Promise<CanvasResult>;
   canvasCommand(command: CanvasCommand): Promise<CanvasResult>;
+  /** A dropped or pasted file becomes an item of the canvas. */
+  dropFile(file: File, name: string, place: DropPlace): Promise<CanvasResult>;
+}
+
+/** The topic and area that a dropped file takes, if the user is looking at one. */
+export interface DropPlace {
+  topic?: string | undefined;
+  area?: string | undefined;
 }
 
 type Json = <T>(path: string) => Promise<T>;
@@ -64,6 +72,22 @@ async function refusal(response: Response): Promise<AnswerOutcome> {
     reason: message,
     ...(body.decision ? { decision: body.decision } : {}),
   };
+}
+
+async function dropFile(fetch: typeof globalThis.fetch, file: File, name: string, at: DropPlace) {
+  const query = new URLSearchParams({
+    name,
+    ...(at.topic && { topic: at.topic }),
+    ...(at.area && { area: at.area }),
+  });
+  const response = await fetch(`/v1/canvas/files?${query}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as CanvasResult;
 }
 
 async function runCommand(fetch: typeof globalThis.fetch, command: CanvasCommand) {
@@ -90,14 +114,15 @@ async function allItems(json: Json, surface?: 'bench'): Promise<CanvasResult> {
     items.push(...page.items);
     next = page.next;
   }
-  const { seq, topics } = first;
-  return { seq, ...(topics && { topics }), items };
+  const { seq, topics, recipients } = first;
+  return { seq, ...(topics && { topics }), ...(recipients && { recipients }), items };
 }
 
 export function canvasApi(fetch: typeof globalThis.fetch, json: Json): CanvasApi {
   return {
     canvasItems: (surface) => allItems(json, surface),
     canvasCommand: (command) => runCommand(fetch, command),
+    dropFile: (file, name, place) => dropFile(fetch, file, name, place),
     async decisions() {
       const all: Decision[] = [];
       let cursor: string | undefined;

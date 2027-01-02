@@ -2,6 +2,7 @@ import type { CanvasClass, CanvasCommand, CanvasItem, CanvasResult } from '../co
 import { InputError, topicsInUse } from '../contracts';
 import { benchOf, performOnBench } from './bench-commands';
 import { presentBench } from './bench-present';
+import { handOn } from './send';
 import { Fields } from './fields';
 import { forgetItem, loggedTopic } from './history';
 import { itemNumber, loadItems, releaseItems, renameItem, saveItem, type Item } from './items';
@@ -28,6 +29,8 @@ const onPhone: readonly CanvasCommand['action'][] = [
   'restore',
   'undo',
   'redo',
+  'send',
+  'withdraw',
 ];
 
 const shownOnScreen = (item: Item, screen: CanvasClass) =>
@@ -207,6 +210,10 @@ export class Canvas {
     const { action } = command;
     if (action === 'list') return this.list(folder, caller, command);
     const run = this.load(folder, caller, command);
+    if (action === 'send' || action === 'withdraw') {
+      const { order, items } = handOn(this.ports, run);
+      return { ...this.result(run, items), order };
+    }
     if (isView(action)) {
       if (run.screen === 'bench')
         throw new InputError(`${action} is not available on the workbench`);
@@ -289,6 +296,7 @@ export class Canvas {
       selected: selectedItem(this.ports.db, folder),
       fields,
       topics: topicsInUse(this.ports.topics(folder)),
+      sent: (ref: string) => this.ports.orders.latest(folder, ref),
     };
   }
 
@@ -311,6 +319,7 @@ export class Canvas {
       topics: topicList(context, ordered),
     };
     if (command.since === undefined) {
+      const recipients = this.ports.orders.recipients(folder);
       // The number of the last item goes on, also when earlier ones left in between.
       const rest = command.after
         ? ordered.filter(({ number }) => (number ?? 0) > Number(command.after))
@@ -318,6 +327,7 @@ export class Canvas {
       const page = rest.slice(0, pageSize);
       return {
         ...result,
+        ...(recipients.length && { recipients }),
         items: shown(page),
         ...(rest.length > pageSize && { next: String(page.at(-1)!.number) }),
       };

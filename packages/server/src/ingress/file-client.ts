@@ -23,7 +23,19 @@ interface FileBytes {
  * folder, or keeps with the folder itself as the basis of a decision or sheet. Bytes go over one-time addresses, never through a model. `host` is the checked
  * Host header of the request, which decides the origin of an address.
  */
+/** A file that the user drops or pastes on the canvas. */
+export interface DroppedFile {
+  name: string;
+  mediaType: string;
+  topic?: string | undefined;
+  area?: string | undefined;
+}
+
 export interface ClientFiles {
+  /** The largest file that a drop takes, as for any attachment. */
+  maxDropBytes: number;
+  /** Keeps a dropped file of the working folder and returns its ID. */
+  drop(file: DroppedFile, bytes: Uint8Array): AttachmentId;
   upload(sender: ArtifactSender, input: FileUpload, host: string): Promise<FileUploadTicket>;
   /**
    * Undefined for a file this conversation does not have, or a basis file of another sender.

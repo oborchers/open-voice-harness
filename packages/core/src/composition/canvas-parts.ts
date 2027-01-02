@@ -1,6 +1,7 @@
 import { basisParts, type DatabasePort, type Decision } from '../contracts';
 import type { CanvasPorts } from '../canvas';
 import { canvasSubject } from './canvas-subjects';
+import type { FolderFiles } from './order-things';
 
 const own: Record<string, string> = {
   reply: 'Reply',
@@ -36,8 +37,8 @@ function filesOf(db: DatabasePort, folder: string, ref: string): string[] {
 
 interface Read {
   decision: (folder: string, id: string) => Decision;
-  /** The name of an uploaded file of the working folder, where the server knows it. */
-  file: (id: string) => string | undefined;
+  /** An uploaded file of the working folder, where the server knows it. */
+  file: FolderFiles;
 }
 
 /** The parts of the question that a reference names, with what a model calls each of them. */
@@ -46,7 +47,7 @@ export function canvasParts(db: DatabasePort, { decision, file }: Read): CanvasP
     const id = current(db, folder, ref);
     if (!id) return [];
     const title = (part: string) =>
-      own[part] ?? (file(part) || canvasSubject(db, folder, part)?.title || 'Attachment');
+      own[part] ?? (canvasSubject({ db, file }, folder, part)?.title || 'Attachment');
     const parts = basisParts(decision(folder, id)).flatMap(({ part, letter }) => [
       { part, title: title(part), ...(letter && { letter }) },
       ...filesOf(db, folder, part).map((one) => ({ part: one, title: title(one) })),

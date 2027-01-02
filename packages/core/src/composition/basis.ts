@@ -33,9 +33,18 @@ export function namedByDecision(
 /** What a decision or a sheet rests on, which is kept only while something still says its ID. */
 export function basisUse(db: DatabasePort, folder: string) {
   return {
-    /** A listed decision, a current sheet or a sheet that such a decision names says the ID. */
+    /**
+     * A listed decision, a current sheet, a sheet that such a decision names, an item of the
+     * canvas or an order says the ID.
+     */
     mentioned: (id: string): boolean =>
       waiting(db, folder, id) ||
+      !!db
+        .query('SELECT 1 FROM canvas_items WHERE folder=? AND ref=? AND released_at IS NULL')
+        .get(folder, id) ||
+      !!db
+        .query("SELECT 1 FROM orders WHERE folder=? AND state<>'withdrawn' AND instr(value,?)>0")
+        .get(folder, id) ||
       (
         db
           .query(`SELECT id,state FROM documents WHERE folder=? AND instr(value,?)>0`)

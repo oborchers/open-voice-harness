@@ -16,17 +16,20 @@ export interface BasisFile {
   name: string;
   mediaType: string;
   size: number;
-  /** The sender who uploaded it, which alone reads it beside the user. */
+  /** The sender who uploaded it, which alone reads it beside the user. `user` for a dropped one. */
   principal: string;
   sender: string;
+  /** Where a file that the user dropped belongs. */
+  topic?: string | undefined;
+  area?: string | undefined;
 }
 
 /** When each unused file or sheet was first found so, by ID. */
 type Unused = Record<string, string>;
 
 /**
- * Files of a working folder that belong to no conversation: what a decision or a sheet rests on.
- * Only generated IDs enter paths.
+ * Files of a working folder that belong to no conversation: what a decision or a sheet rests on, and
+ * what the user dropped on the canvas. Only generated IDs enter paths.
  */
 export class BasisFiles {
   constructor(private readonly root: string) {}

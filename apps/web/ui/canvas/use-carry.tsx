@@ -36,7 +36,7 @@ const asOne = ({ kind, basis }: Tile) =>
   kind === 'question' && !!(basis.refs.length || basis.facts);
 
 /** The point of the surface under a point of the screen. */
-const onSurface = (box: DOMRect, { x, y }: Point) =>
+export const onSurface = (box: DOMRect, { x, y }: Point) =>
   droppedAt({
     x: ((x - box.left) / (box.width || 1)) * surface.w,
     y: ((y - box.top) / (box.height || 1)) * surface.h,

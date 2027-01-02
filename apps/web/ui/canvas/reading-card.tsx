@@ -6,6 +6,7 @@ import { Skeleton } from '../skeleton';
 import { CardLayout } from './card-layout';
 import { stamp } from './model';
 import { artifactQuery, ReferencedArtifact } from './refs';
+import { called, sentLine, type Handing } from './use-handing';
 
 /** A text or file of a conversation as a card: to look at, with nothing to answer. */
 export function ReadingCard({
@@ -13,12 +14,14 @@ export function ReadingCard({
   id,
   narrow,
   inCall,
+  handing,
   back,
 }: {
   ports: Ports;
   id: string;
   narrow: boolean;
   inCall: boolean;
+  handing: Handing;
   /** Returns to what waits. */
   back: () => void;
 }) {
@@ -41,12 +44,18 @@ export function ReadingCard({
       </div>
     );
   const { title, topic, updatedAt } = data.data;
+  const sent = handing.thing(id)?.sent;
   const head = (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted">{[topic, stamp(updatedAt)].filter(Boolean).join(' · ')}</p>
       <h2 tabIndex={0} className="rounded-md text-lg font-semibold break-words md:text-2xl">
         {title}
       </h2>
+      {sent && (
+        <p role="status" className="text-sm text-muted">
+          {sentLine(sent, called(handing.recipients, sent.to))}
+        </p>
+      )}
     </div>
   );
   const basis = (

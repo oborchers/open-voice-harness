@@ -5,6 +5,7 @@ import type {
   DecisionId,
   DecisionPut,
   DecisionState,
+  OrderId,
 } from '../contracts';
 
 /** What a decision keeps beside its indexed columns. */
@@ -29,14 +30,16 @@ export interface DecisionRow {
   updatedAt: string;
   value: DecisionValue;
 }
-/** An entry with the two marks that only the log keeps. */
+/** An entry with the marks that only the log keeps. */
 export type StoredEntry = DecisionEntry & {
   /** Replaced or cancelled before an agent read it, so no agent ever gets it. */
   held?: boolean;
   read?: boolean;
+  /** Of an order and its reports: the credentials whose log holds it. */
+  principals?: string[];
 };
-type Columns = Pick<StoredEntry, 'seq' | 'decision_id' | 'key' | 'time' | 'kind' | 'revision'>;
-export type NewEntry = Omit<StoredEntry, 'seq' | 'decision_id' | 'key' | 'time'>;
+type Columns = Pick<StoredEntry, 'seq' | 'key' | 'time' | 'kind' | 'revision'>;
+export type NewEntry = Omit<StoredEntry, 'seq' | 'decision_id' | 'id' | 'key' | 'time'>;
 
 /** What the canvas names a decision by: the decisions of one edition of a series are one item. */
 export const refOf = ({ id, value }: DecisionRow): string => {
@@ -74,19 +77,32 @@ const row = (raw: RawRow): DecisionRow => ({
 });
 
 interface RawEntry extends Columns {
+  decision_id: DecisionEntry['decision_id'] | null;
+  order_id: OrderId | null;
+  ordered: string | null;
   value: string;
 }
-const entry = ({ value, ...columns }: RawEntry): StoredEntry => ({
+/** What an order says in its entry, beside the marks of the log. */
+function orderContent(ordered: string): Pick<StoredEntry, 'by' | 'to' | 'text' | 'items'> {
+  const { by, to, text, items } = JSON.parse(ordered) as Required<StoredEntry>;
+  return { by, to, text, items };
+}
+const entry = ({ value, decision_id, order_id, ordered, ...columns }: RawEntry): StoredEntry => ({
   ...(JSON.parse(value) as Partial<StoredEntry>),
   ...columns,
+  ...(decision_id && { decision_id }),
+  ...(order_id && { id: order_id }),
+  ...(columns.kind === 'order' && orderContent(ordered!)),
 });
-const entryColumns = `e.seq,e.decision_id,json_extract(d.value,'$.content.key') AS key,e.time,e.kind,
-  e.revision,e.value FROM decision_entries e JOIN decisions d ON d.id=e.decision_id`;
+const entryColumns = `e.seq,e.decision_id,e.order_id,
+  coalesce(json_extract(d.value,'$.content.key'),e.order_id) AS key,e.time,e.kind,e.revision,e.value,
+  o.value AS ordered FROM decision_entries e LEFT JOIN decisions d ON d.id=e.decision_id
+  LEFT JOIN orders o ON o.id=e.order_id`;
 
 export interface EntryFilter {
   after: number;
   replyTo?: string | undefined;
-  /** Set for an agent, which reads its own decisions and nothing held back. */
+  /** Set for an agent, which reads its own decisions, its orders and nothing held back. */
   principal?: string | undefined;
   limit: number;
 }
@@ -190,6 +206,12 @@ export class DecisionRecords {
     const found = this.db.query(`SELECT ${entryColumns} WHERE e.seq=?`).get(seq) as RawEntry | null;
     return found ? entry(found) : undefined;
   }
+  appendOrder(order: OrderId, time: string, value: NewEntry): void {
+    const { kind, revision, ...rest } = value;
+    this.db
+      .query('INSERT INTO decision_entries(order_id,time,kind,revision,value) VALUES(?,?,?,?,?)')
+      .run(order, time, kind, revision, JSON.stringify(rest));
+  }
   mark(seq: number, mark: 'held' | 'read'): void {
     this.db
       .query(
@@ -198,18 +220,21 @@ export class DecisionRecords {
       .run(seq);
   }
   entries(folder: string, filter: EntryFilter): StoredEntry[] {
-    const conditions = ['d.folder=?', 'e.seq>?'];
+    const conditions = ['coalesce(d.folder,o.folder)=?', 'e.seq>?'];
     const values: (string | number)[] = [folder, filter.after];
     if (filter.replyTo !== undefined) {
-      conditions.push("coalesce(json_extract(d.value,'$.content.reply_to'),d.sender)=?");
+      conditions.push(
+        "coalesce(json_extract(d.value,'$.content.reply_to'),d.sender,json_extract(o.value,'$.to'))=?",
+      );
       values.push(filter.replyTo);
     }
     if (filter.principal !== undefined) {
       conditions.push(
-        "json_extract(d.value,'$.principal')=?",
+        `(json_extract(d.value,'$.principal')=? OR
+          EXISTS (SELECT 1 FROM json_each(e.value,'$.principals') WHERE value=?))`,
         "json_extract(e.value,'$.held') IS NULL",
       );
-      values.push(filter.principal);
+      values.push(filter.principal, filter.principal);
     }
     const rows = this.db
       .query(`SELECT ${entryColumns} WHERE ${conditions.join(' AND ')} ORDER BY e.seq LIMIT ?`)

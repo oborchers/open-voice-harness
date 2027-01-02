@@ -47,6 +47,8 @@ export {
   parseDecisionReport,
   parseDecisionShown,
   parseDecisionRead,
+  parseRecipientList,
+  parseCanvasFile,
   parseDocumentPut,
   parseDocumentFinish,
   parseDocumentRead,

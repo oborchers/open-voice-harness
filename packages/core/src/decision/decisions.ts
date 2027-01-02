@@ -13,6 +13,7 @@ import {
 import { answerDecision } from './answer';
 import { DecisionStorage, publicEntry, type Author, type DecisionPorts, type Reader } from './base';
 import { inUse, putDecision } from './put';
+import { Orders } from './orders';
 import type { StoredEntry } from './records';
 import { reportDecision } from './report';
 
@@ -27,11 +28,16 @@ export interface EntryQuery {
 /** The decisions of working folders: asked by senders, answered only by the user. */
 export class Decisions {
   private readonly storage: DecisionStorage;
+  readonly orders: Orders;
   constructor(ports: DecisionPorts) {
     this.storage = new DecisionStorage(ports);
+    this.orders = new Orders(this.storage);
   }
   put(folder: string, input: DecisionPut, author: Author): DecisionPutResult {
-    return putDecision(this.storage, folder, input, author);
+    const result = putDecision(this.storage, folder, input, author);
+    // A sender that is new under a name gets the orders that wait for it.
+    this.orders.reroute(folder);
+    return result;
   }
   /** The topics in use in the working folder, the closest name first. */
   topics(folder: string, name: string): DecisionTopic[] {
@@ -71,7 +77,10 @@ export class Decisions {
         limit: page + 1,
       });
       const entries = found.slice(0, page);
-      if (reader.principal !== undefined) this.send(folder, entries);
+      if (reader.principal !== undefined) {
+        this.send(folder, entries);
+        this.orders.pickedUp(folder, reader.principal, entries);
+      }
       return {
         entries: entries.map(publicEntry),
         after: entries.at(-1)?.seq ?? after,
@@ -80,7 +89,7 @@ export class Decisions {
     });
   }
   private send(folder: string, entries: StoredEntry[]): void {
-    for (const id of new Set(entries.map((entry) => entry.decision_id)))
+    for (const id of new Set(entries.flatMap((entry) => entry.decision_id ?? [])))
       this.storage.release(
         this.storage.require(folder, id),
         entries.filter((entry) => entry.decision_id === id),

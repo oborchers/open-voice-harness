@@ -137,12 +137,13 @@ export function WindowHead({
   bench,
   window,
   name,
+  more,
   className,
   children,
-}: Acting & { name: string; className: string; children: ReactNode }) {
+}: Acting & { name: string; more?: ReactNode; className: string; children: ReactNode }) {
   const onPointerDown = useHandDrag({ bench, window }, movedBy, true);
   return (
-    <CardMenu groups={entries({ bench, window })} bare>
+    <CardMenu groups={entries({ bench, window })} more={more} bare>
       <div
         className={cn(className, 'select-none')}
         data-handle=""

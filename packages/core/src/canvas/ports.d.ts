@@ -1,5 +1,9 @@
 import type {
   CanvasItem,
+  CanvasSent,
+  Order,
+  OrderItem,
+  Recipient,
   Clock,
   DatabasePort,
   FolderEvent,
@@ -42,6 +46,23 @@ export interface CanvasPorts {
   parts(folder: string, ref: string): QuestionPartTitle[];
   /** When the running call of the folder began. A number freed since then is not given again. */
   callSince(folder: string): string | undefined;
+  orders: CanvasOrders;
+}
+
+/** The orders of a folder, as far as the canvas gives them and shows where an item went. */
+export interface CanvasOrders {
+  give(
+    folder: string,
+    by: CanvasCaller & { name: string },
+    request: {
+      to: string;
+      text: string;
+      items: Pick<OrderItem, 'ref' | 'kind' | 'title' | 'number'>[];
+    },
+  ): Order;
+  withdraw(folder: string, by: CanvasCaller & { name: string }, id: string): Order;
+  latest(folder: string, ref: string): CanvasSent | undefined;
+  recipients(folder: string): Recipient[];
 }
 
 /** Who brings something: the authenticated sender and the name it reports. */

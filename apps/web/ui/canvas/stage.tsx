@@ -11,6 +11,9 @@ import { referenced } from './model';
 import { ReadingCard } from './reading-card';
 import { useSettled } from './refs';
 import { DocumentRows, SheetCard } from './documents';
+import { FileCard } from './file-card';
+import { useSendTo } from './send-menu';
+import { called, sentLine, type Handing } from './use-handing';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { LayContext, type Lay } from './parts';
@@ -29,6 +32,7 @@ interface StageProps {
   stack: Stack;
   narrow: boolean;
   inCall: boolean;
+  handing: Handing;
   /** The user looks from afar, where no card shows anything. */
   away?: boolean;
   /** The workbench is the view: only the question that lies there shows. */
@@ -88,16 +92,26 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
 }
 
 /** What the middle of the canvas holds: one card, the full list or that nothing is left. */
-function Middle({ ports, answers, stack, narrow, inCall, away, laid }: StageProps) {
+function Middle(props: StageProps) {
+  const { ports, answers, stack, narrow, inCall, away, laid, handing } = props;
   const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
   const showAll = () => stack.list(true);
-  const { artifact } = stack;
+  const { artifact, file } = stack;
   if (listed) return <FullList stack={stack} narrow={narrow} />;
+  if (file)
+    return (
+      <FileCard
+        key={file}
+        {...{ ports, narrow, handing }}
+        id={file}
+        back={() => stack.choose(undefined)}
+      />
+    );
   if (artifact)
     return (
       <ReadingCard
         key={artifact}
-        {...{ ports, narrow, inCall }}
+        {...{ ports, narrow, inCall, handing }}
         id={artifact}
         back={() => stack.choose(undefined)}
       />
@@ -179,6 +193,7 @@ const onWorkbench = (stack: Stack, bench: Bench, leave: () => void): Stack => ({
   decision: questionThere(bench, stack),
   sheet: undefined,
   artifact: undefined,
+  file: undefined,
   listed: false,
   asked: false,
   choose: (id) => (leave(), stack.choose(id)),
@@ -187,16 +202,35 @@ const onWorkbench = (stack: Stack, bench: Bench, leave: () => void): Stack => ({
 });
 
 /** The question with the windows of its parts. */
-function layOf(bench: Bench, { decision }: Stack, card: (id: string) => void): Lay | undefined {
+function layOf(
+  bench: Bench,
+  { decision }: Stack,
+  card: (id: string) => void,
+  sending: NonNullable<Lay['sending']>,
+): Lay | undefined {
   if (!decision) return;
   const ref = tileId(decision);
   const window = (part: string) =>
     bench.windows.find(({ key }) => key === windowKey(ref, part === 'question' ? '' : part));
-  return { bench, window, card: () => card(decision.id) };
+  return { bench, window, card: () => card(decision.id), sending };
+}
+
+/** "Send to" and where it went, for the window of the question on the workbench. */
+function useQuestionSending(handing: Handing, ref: string | undefined) {
+  const thing = ref === undefined ? undefined : handing.thing(ref);
+  const { more, dialog } = useSendTo(thing, handing);
+  const sent = thing?.sent && sentLine(thing.sent, called(handing.recipients, thing.sent.to));
+  return { window: { more, sent }, dialog };
 }
 
 /** The things of the workbench, which stay once they were looked at, so that nothing reloads. */
-function Things(props: { ports: Ports; bench: Bench; inCall: boolean; shown: boolean }) {
+function Things(props: {
+  ports: Ports;
+  bench: Bench;
+  inCall: boolean;
+  handing: Handing;
+  shown: boolean;
+}) {
   const [visited, setVisited] = useState(false);
   if (props.shown && !visited) setVisited(true);
   if (!visited) return null;
@@ -234,13 +268,15 @@ export function Stage({ counter, far, field, bench, ...props }: Large) {
   const leave = () => props.answers.bench.show(false);
   const stack = laid ? onWorkbench(props.stack, bench, leave) : props.stack;
   const card = (id: string) => (leave(), props.stack.open(id));
-  const { decision, sheet, artifact, listed } = stack;
+  const { decision, sheet, artifact, file, listed } = stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
+  const laidRef = laid && decision ? tileId(decision) : undefined;
+  const sending = useQuestionSending(props.handing, laidRef);
   useRegistered(far.element, far.at, !!far.look);
   if (props.narrow) return <Middle {...props} />;
   return (
-    <LayContext.Provider value={laid ? layOf(bench, stack, card) : undefined}>
+    <LayContext.Provider value={laid ? layOf(bench, stack, card, sending.window) : undefined}>
       <div
         ref={far.stage}
         data-stage=""
@@ -250,15 +286,22 @@ export function Stage({ counter, far, field, bench, ...props }: Large) {
           <Frame
             counter={counter}
             surface={laid}
-            place={listed ? '' : `${artifact ?? shown?.id ?? 'none'} ${settled}`}
+            place={listed ? '' : `${file ?? artifact ?? shown?.id ?? 'none'} ${settled}`}
           >
             <World distance={laid ? 'bench' : 'card'}>
               <Middle {...props} stack={stack} laid={laid} away={!!far.look} />
             </World>
-            <Things ports={props.ports} bench={bench} inCall={props.inCall} shown={laid} />
+            <Things
+              ports={props.ports}
+              bench={bench}
+              inCall={props.inCall}
+              handing={props.handing}
+              shown={laid}
+            />
           </Frame>
         </CardLayer>
         {field}
+        {sending.dialog}
       </div>
     </LayContext.Provider>
   );

@@ -80,6 +80,10 @@ const operations = new Map<string, Operation>([
   ['GET /v1/decisions', 'operator'],
   ['POST /v1/decisions', 'agent'],
   ['GET /v1/documents', 'artifact'],
+  // Orders: a sender lists the names it reaches, the user reads them all. Only the user drops files.
+  ['GET /v1/recipients', 'artifact'],
+  ['PUT /v1/recipients', 'agent'],
+  ['POST /v1/canvas/files', 'operator'],
   ['POST /v1/documents', 'agent'],
   ['GET /v1/inbox', 'operator'],
   ['GET /v1/inbox/status', 'operator'],
@@ -302,6 +306,7 @@ const agentTools = new Set([
   'decision_put',
   'decision_read',
   'decision_report',
+  'recipients_put',
   'canvas',
   'document_put',
   'document_read',

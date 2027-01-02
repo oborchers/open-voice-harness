@@ -6,12 +6,13 @@ import { readLayer, writeLayer } from './runtime';
  * two lists below, events and voice context by asking `enabled()`. Off, none of them exists.
  * Stored canvas data stays.
  */
-const routes = /^\/(?:canvas|v1\/(?:canvas|decisions|documents|sessions))(?:\/|$)/;
+const routes = /^\/(?:canvas|v1\/(?:canvas|decisions|documents|recipients|sessions))(?:\/|$)/;
 const tools: ReadonlySet<string> = new Set([
   'canvas',
   'decision_put',
   'decision_read',
   'decision_report',
+  'recipients_put',
   'document_put',
   'document_read',
   'document_finish',

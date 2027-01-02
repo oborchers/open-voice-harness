@@ -92,6 +92,9 @@ const makers: Record<Exclude<Step['kind'], 'open' | (typeof onMany)[number]>, Ma
   restore: () => undefined,
   focus: () => undefined,
   overview: () => undefined,
+  // Handing a thing on arranges nothing.
+  send: () => undefined,
+  withdraw: () => undefined,
   undo: () => ({ action: 'undo' }),
   redo: () => ({ action: 'redo' }),
   undoBy: (step) => ({ action: 'undo', by: step.pick % 2 ? 'agent' : 'operator' }),

@@ -5,15 +5,16 @@ import {
   parseDecisionPut,
   parseDecisionRead,
   parseDecisionReport,
+  parseRecipientList,
   type Author,
 } from '@ovh/core';
 import { InputError, InvalidInput } from '@ovh/core/contracts';
-import { readEntries, type DecisionDesk } from './decision-api';
+import { readEntries, reportOn, type DecisionDesk } from './decision-api';
 import { reply } from './mcp-artifacts';
 import { McpError, object } from './mcp-task';
 
 export const decisionToolName = (name: unknown): boolean =>
-  typeof name === 'string' && name.startsWith('decision_');
+  typeof name === 'string' && (name.startsWith('decision_') || name === 'recipients_put');
 
 interface DecisionContext {
   author: Author;
@@ -41,7 +42,13 @@ async function run(
     case 'decision_report': {
       const input = parseDecisionReport(args);
       if (!input.id) throw new InvalidInput('id is required');
-      return reply(decisions.report(folder, input.id, input, author));
+      return reply(reportOn(desk, input.id, input, author));
+    }
+    case 'recipients_put': {
+      const { recipients } = parseRecipientList(args);
+      return reply({
+        recipients: decisions.orders.setRecipients(folder, author.principal, recipients),
+      });
     }
     default:
       throw new McpError(-32602, 'Unknown tool');

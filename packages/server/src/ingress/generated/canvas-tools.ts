@@ -3,7 +3,7 @@ export const canvasTools = [
   {
     name: 'canvas',
     description:
-      "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored. With class bench the command acts on the workbench, one free surface of the working folder beside the topics: open lays any item there, and for a question also its parts, which list names with part and, for options, their letter; close only clears it from there. At most one question lies on it. There open, close, move, resize, tile, raise, lower, zoom, tidy, undo and redo work, and places are 9600 wide and 5400 high.",
+      "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves or deletes anything, and only send hands something on: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored. send gives items with text to the recipient named in to; list names the recipients, and an item says under sent where it went and whether it arrived. withdraw takes an order back before it was fetched. With class bench the command acts on the workbench, one free surface of the working folder beside the topics: open lays any item there, and for a question also its parts, which list names with part and, for options, their letter; close only clears it from there. At most one question lies on it. There open, close, move, resize, tile, raise, lower, zoom, tidy, undo and redo work, and places are 9600 wide and 5400 high.",
     inputSchema: {
       description: 'One command for the canvas. Hand, MCP, REST and voice send the same shape.',
       type: 'object',
@@ -36,8 +36,11 @@ export const canvasTools = [
             'tidy',
             'undo',
             'redo',
+            'send',
+            'withdraw',
           ],
-          description: 'What to do. No action answers, approves, sends or deletes anything.',
+          description:
+            'What to do. No action answers, approves or deletes anything. Only send hands something on.',
         },
         item: {
           description:
@@ -58,7 +61,7 @@ export const canvasTools = [
             ],
           },
           description:
-            'The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.',
+            'The items for close, shelve, fold, unfold, pin, unpin, group, ungroup and send, and the two items for swap. Omit for other actions.',
           minItems: 1,
         },
         set: {
@@ -75,10 +78,30 @@ export const canvasTools = [
           minLength: 1,
           maxLength: 80,
         },
+        to: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'With send: the name of the recipient, as list names it. Any name is taken. Omit for other actions.',
+        },
+        text: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 32000,
+          description:
+            'With send: the instruction in the words of whoever gives it. Omit for other actions.',
+        },
+        order: {
+          type: 'string',
+          pattern: '^ord_[0-9A-HJKMNP-TV-Z]{26}$',
+          description:
+            'With withdraw: the order to take back. It works until the recipient has fetched it. Omit for other actions.',
+        },
         ref: {
           type: 'string',
           description:
-            'With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.',
+            'With open: dec_, doc_, art_ or upl_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.',
           minLength: 1,
           maxLength: 401,
         },

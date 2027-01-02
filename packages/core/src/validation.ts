@@ -276,6 +276,10 @@ export const parseDocumentRead = (value: unknown) =>
   assertValid(validators.DocumentRead, value, 'document lookup');
 export const parseDecisionRead = (value: unknown) =>
   assertValid(validators.DecisionRead, value, 'decision lookup');
+export const parseRecipientList = (value: unknown) =>
+  assertValid(validators.RecipientList, value, 'recipient list');
+export const parseCanvasFile = (value: unknown) =>
+  assertValid(validators.CanvasFile, value, 'canvas file');
 export const parseArtifactRead = (value: unknown) =>
   assertValid(validators.McpArtifactRead, value, 'artifact lookup');
 

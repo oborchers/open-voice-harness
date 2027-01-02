@@ -670,6 +670,16 @@
   gap: 0.5rem;
   padding: 0.75rem;
 }
+.win-sent {
+  flex: none;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  padding: 0.25rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .win-question {
   display: -webkit-box;
   min-height: 1.35em;

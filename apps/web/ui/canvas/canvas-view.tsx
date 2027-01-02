@@ -6,16 +6,20 @@ import type { Ports } from '../hooks';
 import { useLayer } from '../layers';
 import { CanvasBar, type BarProps } from './bar';
 import { DistanceSwitch, WorkThrough } from './distance';
+import { FileDrop } from './file-drop';
+import { useHanding } from './use-handing';
 import { Field } from './field';
 import { OverviewLines } from './overview';
 import { Progress } from './progress';
-import { scopeName } from './scope';
+import { scopeName, type Scope } from './scope';
+import type { DropPlace } from '../../platform/api-canvas';
+import type { Point } from './bench-geometry';
 import { Stage } from './stage';
 import { withTexts } from './scope';
 import { tileId, tilesOf, type Tile } from './tiles';
-import { travel, useUndoKey, type ToBench, type Travel } from './travel';
+import { partOf, travel, useUndoKey, type ToBench, type Travel } from './travel';
 import { useBench, type Bench } from './use-bench';
-import { Carried, useCarry } from './use-carry';
+import { Carried, onSurface, useCarry } from './use-carry';
 import type { Answers } from './use-decisions';
 import { useFar, type Spot } from './use-far';
 import { usePinch } from './use-pinch';
@@ -71,8 +75,8 @@ function useWorld({ ports, narrow, signedIn }: CanvasViewProps, stack: Stack) {
     ? tilesOf({ lists: value, sheets, canvas: places.canvas, placeOf, now })
     : [];
   usePreloaded(ports, narrow ? [] : tiles);
-  const shown = stack.artifact ? undefined : (stack.sheet ?? stack.decision);
-  const current = stack.artifact ?? (shown && tileId(shown));
+  const shown = stack.artifact || stack.file ? undefined : (stack.sheet ?? stack.decision);
+  const current = stack.file ?? stack.artifact ?? (shown && tileId(shown));
   const far = useFar(tiles, current);
   if (narrow && far.look) far.ride(undefined);
   const there = tiles.find((tile) => tile.id === current);
@@ -80,6 +84,44 @@ function useWorld({ ports, narrow, signedIn }: CanvasViewProps, stack: Stack) {
 }
 
 const spotOf = ({ area, topic }: Tile): Spot => ({ area, topic });
+
+/** A file takes the topic that the user looks at. "Other" and everything name none. */
+const placeOfDrop = (part: Scope | undefined): DropPlace => ({
+  ...(part?.area && { area: part.area }),
+  ...(part?.topic && { topic: part.topic }),
+});
+
+/**
+ * Where dropped and pasted files go: the overview, the workbench and a canvas on which nothing
+ * lies yet, which has no overview. A phone takes none.
+ */
+function useDropping(
+  { narrow }: CanvasViewProps,
+  {
+    stack,
+    far,
+    bench,
+    at,
+  }: { stack: Stack; far: ReturnType<typeof useFar>; bench: Bench; at: string },
+) {
+  const onBench = at === 'bench';
+  /** The topic of the question on the workbench, else the part that the sidebar has chosen. */
+  const ofBench = () => {
+    const question = cardOf(stack, bench.question);
+    return (question && stack.placeOf(question)) ?? stack.scope;
+  };
+  return {
+    enabled: !narrow && (onBench || !!far.look || !far.areas),
+    place: () => placeOfDrop(onBench ? ofBench() : far.look && partOf(far.look, far.areas)),
+    added(refs: string[], point: Point | undefined) {
+      far.arrived(refs);
+      if (onBench) {
+        const box = point && far.element?.getBoundingClientRect();
+        for (const ref of refs) void bench.lay(ref, box ? onSurface(box, point) : undefined);
+      } else if (!far.look) far.ride({ level: 'all' }); // What was dropped shows at once.
+    },
+  };
+}
 
 /** The topic of the window that an element belongs to, if it belongs to one. */
 function spotUnder(tiles: Tile[], over: Element): Spot | undefined {
@@ -179,6 +221,8 @@ export function CanvasView(props: CanvasViewProps) {
   const surface = useBenchOf(props, stack, canvas);
   const { bench, lying } = surface;
   const travelling = travel({ stack, far, bench: surface.to, shown, there });
+  const handing = useHanding(ports, places);
+  const dropping = useDropping(props, { stack, far, bench, at: travelling.at });
   const carried = useCarried(props, surface, far.element, travelling);
   const { follow } = stack;
   const { ride } = far;
@@ -211,7 +255,7 @@ export function CanvasView(props: CanvasViewProps) {
             <OverviewLines
               value={withTexts(
                 stack.overview,
-                tiles.filter((tile) => tile.kind === 'text'),
+                tiles.filter((tile) => tile.kind === 'text' || tile.kind === 'file'),
               )}
               total={stack.total}
               scope={stack.scope}
@@ -219,13 +263,13 @@ export function CanvasView(props: CanvasViewProps) {
             />
           </div>
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <FileDrop ports={ports} {...dropping}>
           <Stage
-            {...{ ports, answers, stack, narrow, inCall, counter, far, bench }}
+            {...{ ports, answers, stack, narrow, inCall, counter, far, bench, handing }}
             field={
               narrow ? null : (
                 <Field
-                  {...{ ports, far, tiles }}
+                  {...{ ports, far, tiles, handing }}
                   look={(area) => travelling.choose(area === undefined ? {} : { area })}
                   open={travelling.card}
                   swap={places.swap}
@@ -236,7 +280,7 @@ export function CanvasView(props: CanvasViewProps) {
               )
             }
           />
-        </div>
+        </FileDrop>
       </div>
       <CanvasBar {...bar} />
       <Carried held={carried.held} box={carried.box} />

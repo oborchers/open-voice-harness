@@ -7,6 +7,8 @@ import type { Ports } from '../hooks';
 import type { Rect } from './fields';
 import { questionParts } from './model';
 import { Still, TextStill } from './preview';
+import { useSendTo } from './send-menu';
+import { called, sentLine, type Handing } from './use-handing';
 import type { Tile } from './tiles';
 import { useDrag } from './use-drag';
 
@@ -28,10 +30,11 @@ export interface WindowViewProps {
   lay: () => void;
   /** It lies on the workbench. */
   lying: boolean;
+  handing: Handing;
 }
 
-const label = ({ number, title, topic, waiting }: Tile) =>
-  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you']
+const label = ({ number, title, topic, waiting }: Tile, sent: string | undefined) =>
+  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you', sent]
     .filter(Boolean)
     .join(', ');
 
@@ -173,7 +176,9 @@ function Basis({ ports, tile }: Pick<WindowViewProps, 'ports' | 'tile'>) {
  * press anywhere opens its card.
  */
 export function WindowView(props: WindowViewProps) {
-  const { ports, tile, rect, signed, zoom, gone, open, lay, lying } = props;
+  const { ports, tile, rect, signed, zoom, gone, open, lay, lying, handing } = props;
+  const sending = useSendTo(handing.thing(tile.id), handing);
+  const sent = tile.sent && sentLine(tile.sent, called(handing.recipients, tile.sent.to));
   const { moved, onPointerDown, clicked } = useWindowDrag(props);
   const menu = [
     [
@@ -182,7 +187,7 @@ export function WindowView(props: WindowViewProps) {
     ],
   ];
   const { x, y, w: width, h: height } = rect;
-  return (
+  const window = (
     <div
       className={cn('win', moved && 'win-held')}
       data-window={tile.kind}
@@ -197,17 +202,24 @@ export function WindowView(props: WindowViewProps) {
           {tile.kind === 'question' && <Words tile={tile} />}
           <Basis ports={ports} tile={tile} />
         </div>
+        {sent && <p className="win-sent">{sent}</p>}
       </div>
-      <CardMenu groups={menu} bare>
+      <CardMenu groups={menu} more={sending.more} bare>
         <button
           type="button"
           className="win-press"
           data-tile={tile.id}
-          aria-label={label(tile)}
+          aria-label={label(tile, sent)}
           onPointerDown={onPointerDown}
           onClick={(event) => clicked(event) && open()}
         />
       </CardMenu>
     </div>
+  );
+  return (
+    <>
+      {window}
+      {sending.dialog}
+    </>
   );
 }

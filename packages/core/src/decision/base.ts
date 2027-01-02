@@ -7,6 +7,7 @@ import type {
   Digest,
   FolderEvent,
   Identity,
+  OrderItem,
   Record as StateRecord,
 } from '../contracts';
 import { Conflict } from '../kernel-errors';
@@ -29,6 +30,10 @@ export interface DecisionPorts {
   topics(folder: string): { topic: string; area?: string | null }[];
   /** Tells of a stored change, with the decision as it was before. */
   saved(prior: DecisionRow | undefined, next: DecisionRow): void;
+  /** What an order says about a thing of the canvas beside its name, such as its file. */
+  describe(folder: string, ref: string): Partial<OrderItem>;
+  /** Tells that the things under these references stand differently with an order. */
+  sent(folder: string, refs: string[]): void;
 }
 
 /** The authenticated sender of a call and the name it goes by. */
@@ -42,8 +47,8 @@ export interface Reader {
 }
 
 export class DecisionMissing extends Error {
-  constructor() {
-    super('Decision not found');
+  constructor(message = 'Decision not found') {
+    super(message);
   }
 }
 /** A call that changed nothing, with the decision as it is now. */
@@ -56,7 +61,12 @@ export class DecisionRefused extends Conflict {
   }
 }
 
-export function publicEntry({ held: _held, read: _read, ...entry }: StoredEntry): DecisionEntry {
+export function publicEntry({
+  held: _held,
+  read: _read,
+  principals: _,
+  ...entry
+}: StoredEntry): DecisionEntry {
   return entry;
 }
 
