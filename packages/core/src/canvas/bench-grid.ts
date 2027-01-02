@@ -3,6 +3,7 @@
  * cell, so a window stays where it is let go.
  */
 import { columns, minHeight, minWidth, rows, sizeOf, whereOf, type Rect, type Size } from './grid';
+import { around } from './placement';
 
 export const fine = 100;
 export const surface: Rect = { x: 0, y: 0, w: columns * fine, h: rows * fine };
@@ -22,6 +23,13 @@ export function onBench({ x, y, w, h }: Rect): Rect {
     h: height,
   };
 }
+
+/** The places next to a window that stand on the surface as they are. */
+export const besides = (next: Rect, size: Size): Rect[] =>
+  around(next, size).filter((place) => {
+    const kept = onBench(place);
+    return kept.x === place.x && kept.y === place.y;
+  });
 
 export const keepOnBench = (view: Partial<Rect>): void =>
   void Object.assign(view, onBench(view as Rect));

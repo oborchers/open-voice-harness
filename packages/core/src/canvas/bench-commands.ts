@@ -3,13 +3,12 @@ import type { CanvasCommand, CanvasItemRef } from '../contracts';
 import { InputError } from '../contracts';
 import { put, rectAt, viewAt, Workbench, type BenchWindow } from './bench';
 import { wanted } from './bench-lay';
-import { fine, least, onBench, surface } from './bench-grid';
+import { besides, fine, least, surface } from './bench-grid';
 import type { Rect } from './grid';
 import { beforeTiling } from './history';
 import type { Item } from './items';
 import { createItem } from './perform';
 import type { CanvasPorts } from './ports';
-import { sides } from './placement';
 import { wantedZoom } from './properties';
 import { find, label, membersOf, one, type Run } from './targets';
 import { zones } from './tile';
@@ -133,15 +132,9 @@ const edgesOf = ({ w, h }: Rect) => ({
   bottom: { y: surface.h - h },
 });
 
-/** Next to a neighbor: the first side with room on the surface, else the first side at all. */
-function besideOf(rect: Rect, next: Rect): Rect {
-  const places = sides(next, rect).concat({ ...rect, x: next.x + next.w, y: next.y });
-  const inside = places.find((place) => {
-    const kept = onBench(place);
-    return kept.x === place.x && kept.y === place.y;
-  });
-  return inside ?? places[0]!;
-}
+/** Next to a neighbor: the first side with room on the surface, else right of it and moved in. */
+const besideOf = (rect: Rect, next: Rect): Rect =>
+  besides(next, rect)[0] ?? { ...rect, x: next.x + next.w, y: next.y };
 
 function move(acting: Acting): Item {
   const window = target(acting);

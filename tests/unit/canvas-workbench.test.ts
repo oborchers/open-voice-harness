@@ -323,3 +323,163 @@ test('a file that a question rests on is named by its file name', () => {
   bench({ action: 'open', ref: id });
   expect(of(id).parts).toMatchObject([{ part: file, title: 'Budget.pdf' }]);
 });
+
+test('a sheet that a question rests on brings its files as parts of their own', () => {
+  const { store, put, bench, of } = home();
+  const file = `upl_${'2'.padStart(26, '0')}`;
+  const sheet = store.workspace.documents.put(
+    '/project',
+    { title: 'Offer', text: 'Terms', refs: [file], basis: true },
+    author,
+  ).document.id;
+  const id = put('offer', { refs: [sheet] });
+  bench({ action: 'open', ref: id });
+  expect(of(id).parts).toMatchObject([
+    { part: sheet, title: 'Offer' },
+    { part: file, title: 'Attachment' },
+  ]);
+});
+
+test('the commands say what they miss', () => {
+  const { bench, text, number } = home();
+  const ref = text('Note');
+  bench({ action: 'open', ref });
+  const item = number(ref);
+  const refused = (command: Partial<CanvasCommand>) => {
+    try {
+      bench(command);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return 'taken';
+  };
+  expect(
+    [
+      { action: 'open' as const },
+      { action: 'close' as const },
+      { action: 'move' as const, item },
+      { action: 'resize' as const, item },
+      { action: 'resize' as const, item, w: 2000, scale: 2 },
+      { action: 'tile' as const, item },
+      { action: 'tile' as const, item, restore: true as const },
+    ].map(refused),
+  ).toEqual([
+    'open needs item or ref',
+    'close needs item, items or set',
+    'move needs x or y, an edge or beside',
+    'resize needs one of w and h, scale or fit',
+    'resize needs one of w and h, scale or fit',
+    'tile needs one of zone and restore',
+    `Item ${item} has no size from before tiling`,
+  ]);
+});
+
+test('size, zone, layer, text size and several closings work as on the canvas', () => {
+  const { bench, run, of, text, number, lying } = home();
+  const [a, b] = [text('A'), text('B')];
+  bench({ action: 'open', ref: a, x: 0, y: 0 });
+  bench({ action: 'open', ref: b, x: 0, y: 0 });
+  const [first, second] = [number(a), number(b)];
+  expect(of(a).covered_by).toBe(second);
+  bench({ action: 'raise', item: first, over: second });
+  expect(of(b).covered_by).toBe(first);
+  bench({ action: 'lower', item: first, under: second });
+  expect(of(a).covered_by).toBe(second);
+  bench({ action: 'lower', item: second });
+  expect(of(b).covered_by).toBe(first);
+  bench({ action: 'resize', item: first, scale: 0.5 });
+  expect(at(of(a))).toMatchObject({ w: 1400, h: 1800 });
+  bench({ action: 'resize', item: first, fit: 900 });
+  expect(at(of(a))).toMatchObject({ w: 1400, h: 900 });
+  bench({ action: 'tile', item: first, zone: 'center' });
+  expect(at(of(a))).toEqual({ x: 4100, y: 2250, w: 1400, h: 900 });
+  bench({ action: 'move', item: first, x: 100 });
+  expect(at(of(a))).toMatchObject({ x: 100, y: 2250 });
+  bench({ action: 'move', item: first, beside: second });
+  expect(at(of(a))).toMatchObject({ x: at(of(b)).w, y: 0 });
+  bench({ action: 'zoom', item: first, step: 1 });
+  expect(of(a).views.find((view) => view.class === 'bench')).toMatchObject({ zoom: 110 });
+  run({ action: 'open', ref: a }, user);
+  run({ action: 'open', ref: b }, user);
+  run({ action: 'group', items: [first, second], name: 'pair' }, user);
+  bench({ action: 'close', set: 'pair' });
+  expect(lying()).toEqual([]);
+});
+
+test('without a gap, what nobody placed makes room and what somebody placed does not', () => {
+  const { bench, of, text, number, lying } = home();
+  const full = (title: string) => {
+    const ref = text(title);
+    bench({ action: 'open', ref, x: 0, y: 0 });
+    bench({ action: 'resize', item: number(ref), w: 9600, h: 5400 });
+    return ref;
+  };
+  const wall = full('Wall');
+  // Beside a window that somebody placed, the new one lies in front of it.
+  const note = text('Note');
+  bench({ action: 'open', ref: note, beside: number(wall) });
+  expect(at(of(wall))).toEqual({ x: 0, y: 0, w: 9600, h: 5400 });
+  expect(of(wall).covered_by).toBe(number(note));
+  bench({ action: 'close', item: number(note) });
+  // Without anything that may narrow, it lies in front as well.
+  const other = text('Other');
+  bench({ action: 'open', ref: other });
+  expect(at(of(wall))).toEqual({ x: 0, y: 0, w: 9600, h: 5400 });
+  expect(lying().map(({ title }) => title)).toEqual(['Wall', 'Other']);
+});
+
+test('a question finds room by arranging anew only what nobody placed', () => {
+  const { page, bench, of, text, number } = home();
+  const placed = text('Placed');
+  bench({ action: 'open', ref: placed, x: 0, y: 0 });
+  bench({ action: 'resize', item: number(placed), w: 3000, h: 5400 });
+  const loose = text('Loose');
+  bench({ action: 'open', ref: loose });
+  const id = page();
+  bench({ action: 'open', ref: id });
+  expect(at(of(placed))).toEqual({ x: 0, y: 0, w: 3000, h: 5400 });
+  expect(at(of(id)).x).toBeGreaterThanOrEqual(3000);
+  expect(at(of(loose)).x).toBeGreaterThanOrEqual(3000);
+});
+
+test('a part that was put away comes back with open, also where the command says', () => {
+  const { page, bench, of, drafts, number } = home();
+  const id = page();
+  bench({ action: 'open', ref: id });
+  const item = number(id);
+  bench({ action: 'close', item, part: drafts[0]! });
+  expect(of(id).parts![0]).toMatchObject({ away: true });
+  bench({ action: 'open', item, part: drafts[0]! });
+  expect(of(id).parts![0]).toMatchObject({ away: false, x: 2400 });
+  bench({ action: 'close', item: number(drafts[0]!) });
+  bench({ action: 'open', item: number(drafts[0]!), x: 100, y: 200 });
+  expect(of(id).parts![0]).toMatchObject({ away: false, x: 100, y: 0 });
+});
+
+test('beside a neighbor with free room the new window stands there', () => {
+  const { bench, of, text, number } = home();
+  const first = text('A');
+  bench({ action: 'open', ref: first, x: 0, y: 0 });
+  const second = text('B');
+  bench({ action: 'open', ref: second, beside: number(first) });
+  expect(at(of(second))).toEqual({ x: 2800, y: 0, w: 2800, h: 3600 });
+});
+
+test('of several windows that nobody placed the largest one makes room', () => {
+  const { page, bench, of, text, number, lying } = home();
+  const id = page();
+  bench({ action: 'open', ref: id });
+  const [a, b] = [text('A'), text('B')];
+  bench({ action: 'open', ref: a });
+  bench({ action: 'open', ref: b });
+  expect(covering(lying())).toEqual([]);
+  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 2200 });
+  expect(at(of(b)).w).toBeLessThan(3600);
+  bench({ action: 'close', item: number(a) });
+  // Two windows over a third: the one in front covers it.
+  const [c, d] = [text('C'), text('D')];
+  bench({ action: 'open', ref: c, x: 0, y: 2200 });
+  bench({ action: 'open', ref: d, x: 0, y: 2200 });
+  bench({ action: 'open', ref: a, x: 0, y: 2200 });
+  expect(of(c).covered_by).toBe(number(a));
+});

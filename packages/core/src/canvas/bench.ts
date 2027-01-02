@@ -2,12 +2,11 @@
  * The workbench of a working folder: which windows lie on it and where new ones go. At most one
  * question lies there, with a window for each of its parts. An answered one shows nowhere.
  */
-import { onBench, surface } from './bench-grid';
+import { besides, onBench, surface } from './bench-grid';
 import { arrange, largestFree, single, wanted, type Role } from './bench-lay';
 import type { Fields } from './fields';
 import { overlaps, type Rect, type Size } from './grid';
 import { newView, type Item, type View } from './items';
-import { sides } from './placement';
 import type { QuestionPartTitle } from './ports';
 
 /** A window of the workbench: an item itself with part '', or a part of a question. */
@@ -127,10 +126,8 @@ export class Workbench {
     const next = rectAt(neighbor)!;
     const size = { w: next.w, h: next.h };
     const taken = others.map((other) => rectAt(other)!);
-    const free = sides(next, size).find(
-      (place) => onBench(place).x === place.x && !taken.some((rect) => overlaps(rect, place)),
-    );
-    if (free && free.y >= 0 && free.y + free.h <= surface.h) return put(window, free);
+    const free = besides(next, size).find((place) => !taken.some((rect) => overlaps(rect, place)));
+    if (free) return put(window, free);
     this.share(window, neighbor, others);
   }
 
