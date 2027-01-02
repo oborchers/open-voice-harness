@@ -213,6 +213,8 @@ returned `upload_url` with `curl --data-binary @photo.png`. Without `upload_url`
 already stored. `file_download` takes `conversation_id` and `file_id` and returns a
 `download_url`. Both addresses expire after 10 minutes and need no token, so do not repeat
 them in messages. Uploading shows nothing to the user.
+For the basis of a decision or sheet send `basis: true` instead of `conversation_id`, and name the
+`upl_` ID in `refs`. `file_download` then takes `file_id` alone and answers only its uploader.
 
 `notify` results, and plain `ask` results, return `result.structuredContent` with `message`, `details` and
 `attempts`. Save `message.id` and poll `messages/get` with `message_id`.

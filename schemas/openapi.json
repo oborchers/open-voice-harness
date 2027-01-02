@@ -26572,7 +26572,11 @@
         "properties": {
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId",
-            "description": "Conversation that gets the file, as named in the request."
+            "description": "Conversation that gets the file, as named in the request. Omit it only with basis."
+          },
+          "basis": {
+            "type": "boolean",
+            "description": "true keeps the file with the working folder instead of a conversation, as the basis of a decision or sheet: name its upl_ ID in their refs. Nothing opens and nothing is announced. Do not send conversation_id with it. Omit for a file of a conversation."
           },
           "name": {
             "type": "string",
@@ -26610,7 +26614,6 @@
           }
         },
         "required": [
-          "conversation_id",
           "name",
           "media_type",
           "size",
@@ -26668,7 +26671,7 @@
         "properties": {
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId",
-            "description": "Conversation that holds the file."
+            "description": "Conversation that holds the file. Omit it for a file that you uploaded with basis."
           },
           "file_id": {
             "$ref": "#/components/schemas/AttachmentId",
@@ -26676,7 +26679,6 @@
           }
         },
         "required": [
-          "conversation_id",
           "file_id"
         ]
       },
@@ -26714,7 +26716,6 @@
         },
         "required": [
           "file_id",
-          "conversation_id",
           "name",
           "media_type",
           "size",
@@ -30458,7 +30459,7 @@
           },
           "ref": {
             "type": "string",
-            "description": "dec_, doc_ or art_ ID that shows the option. Omit without one.",
+            "description": "dec_, doc_, art_ or upl_ ID that shows the option. Omit without one.",
             "minLength": 1,
             "maxLength": 200
           },
@@ -30729,7 +30730,7 @@
               "minLength": 1,
               "maxLength": 200
             },
-            "description": "What the user should look at. Show content as an artifact and name it here. Omit without one."
+            "description": "What the user should look at, shown beside the question: art_ texts, doc_ sheets that you published with basis, and upl_ files that you uploaded with basis. Omit without one."
           },
           "deadline": {
             "type": "string",
@@ -31365,11 +31366,15 @@
             "type": "array",
             "items": {
               "type": "string",
-              "description": "A decision key or a dec_ ID.",
+              "description": "A decision key, a dec_ ID or the upl_ ID of a file to show.",
               "minLength": 1,
               "maxLength": 200
             },
-            "description": "Decisions that the text is about. They show with their state, so do not copy their questions. Omit without one."
+            "description": "Decisions that the text is about, which show with their state, so do not copy their questions, and upl_ files that you uploaded with basis, which show under the text. Omit without one."
+          },
+          "basis": {
+            "type": "boolean",
+            "description": "true for a sheet that only shows what a decision rests on: it never shows on its own, also not before the decision arrives. Name its doc_ ID in the refs of the decision. Omit for a sheet to read."
           },
           "topic": {
             "$ref": "#/components/schemas/Topic",
@@ -31459,6 +31464,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "basis": {
+            "type": "boolean",
+            "description": "true when it never shows on its own: it was published with basis, or a decision of its sender names it."
           },
           "topic": {
             "$ref": "#/components/schemas/Topic"

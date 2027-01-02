@@ -33,6 +33,8 @@ export interface DocumentPorts {
   published(sheet: PublishedSheet, replaced: string | undefined): void;
   /** Takes a reference off the canvas for good. */
   release(folder: string, ref: string): void;
+  /** Whether a decision of this sender names the sheet. */
+  named(folder: string, principal: string, id: string): boolean;
   /** What a dec_ ID or a decision key names now. */
   decision(folder: string, ref: string): Omit<DocumentDecision, 'ref'> | undefined;
   /** The topics in use in the working folder, the closest name first. */
@@ -45,6 +47,8 @@ export interface PublishedSheet {
   id: string;
   principal: string;
   sender: string;
+  /** It never shows on its own. */
+  basis: boolean;
 }
 
 /** The heading of a sheet that names none. */
@@ -167,6 +171,7 @@ export class Documents {
     if (stable(value) === stable(prior.value)) return prior;
     if (prior.state !== 'current')
       throw new Conflict(`This issue is ${prior.state}. Publish a new edition`);
+    if (value.basis) this.ports.release(prior.folder, prior.id);
     return this.save({ ...prior, revision: prior.revision + 1, value });
   }
 
@@ -189,8 +194,8 @@ export class Documents {
       updatedAt: now,
       value,
     });
-    const { principal, sender } = value;
-    this.ports.published({ folder, id: row.id, principal, sender }, replaced?.id);
+    const { principal, sender, basis = false } = value;
+    this.ports.published({ folder, id: row.id, principal, sender, basis }, replaced?.id);
     return row;
   }
 
@@ -205,6 +210,7 @@ export class Documents {
   private view(row: DocumentRow, { principal }: Reader): Document {
     const { title, text, refs = [], topic, area, sender } = row.value;
     const number = this.ports.number(row.folder, row.id);
+    const basis = row.value.basis || this.ports.named(row.folder, row.value.principal, row.id);
     const decisions = refs.map((ref) => ({ ref, ...this.ports.decision(row.folder, ref) }));
     return {
       id: row.id,
@@ -217,6 +223,7 @@ export class Documents {
       refs,
       ...(topic ? { topic } : {}),
       ...(area ? { area } : {}),
+      ...(basis ? { basis } : {}),
       sender,
       ...(number ? { number } : {}),
       ...(principal === undefined && decisions.length ? { decisions } : {}),

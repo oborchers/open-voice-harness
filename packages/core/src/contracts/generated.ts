@@ -7077,9 +7077,13 @@ export interface AttachmentUpload {
  */
 export interface FileUpload {
   /**
-   * Conversation that gets the file, as named in the request.
+   * Conversation that gets the file, as named in the request. Omit it only with basis.
    */
-  conversation_id: ConversationId;
+  conversation_id?: ConversationId;
+  /**
+   * true keeps the file with the working folder instead of a conversation, as the basis of a decision or sheet: name its upl_ ID in their refs. Nothing opens and nothing is announced. Do not send conversation_id with it. Omit for a file of a conversation.
+   */
+  basis?: boolean;
   /**
    * File name to show.
    */
@@ -7122,9 +7126,9 @@ export interface FileUploadTicket {
  */
 export interface FileLookup {
   /**
-   * Conversation that holds the file.
+   * Conversation that holds the file. Omit it for a file that you uploaded with basis.
    */
-  conversation_id: ConversationId;
+  conversation_id?: ConversationId;
   /**
    * upl_ ID of the file.
    */
@@ -7136,7 +7140,7 @@ export interface FileLookup {
  */
 export interface FileDownloadTicket {
   file_id: AttachmentId;
-  conversation_id: ConversationId;
+  conversation_id?: ConversationId;
   name: string;
   media_type: string;
   size: number;
@@ -8434,7 +8438,7 @@ export interface DecisionOption {
    */
   detail?: string;
   /**
-   * dec_, doc_ or art_ ID that shows the option. Omit without one.
+   * dec_, doc_, art_ or upl_ ID that shows the option. Omit without one.
    */
   ref?: string;
   /**
@@ -8624,7 +8628,7 @@ export interface DecisionPut {
    */
   recommended?: string;
   /**
-   * What the user should look at. Show content as an artifact and name it here. Omit without one.
+   * What the user should look at, shown beside the question: art_ texts, doc_ sheets that you published with basis, and upl_ files that you uploaded with basis. Omit without one.
    *
    * Items: dec_, doc_ or art_ ID.
    */
@@ -8845,7 +8849,7 @@ export interface DecisionPut1 {
    */
   recommended?: string;
   /**
-   * What the user should look at. Show content as an artifact and name it here. Omit without one.
+   * What the user should look at, shown beside the question: art_ texts, doc_ sheets that you published with basis, and upl_ files that you uploaded with basis. Omit without one.
    *
    * Items: dec_, doc_ or art_ ID.
    */
@@ -9261,11 +9265,15 @@ export interface DocumentPut {
    */
   text: string;
   /**
-   * Decisions that the text is about. They show with their state, so do not copy their questions. Omit without one.
+   * Decisions that the text is about, which show with their state, so do not copy their questions, and upl_ files that you uploaded with basis, which show under the text. Omit without one.
    *
-   * Items: A decision key or a dec_ ID.
+   * Items: A decision key, a dec_ ID or the upl_ ID of a file to show.
    */
   refs?: string[];
+  /**
+   * true for a sheet that only shows what a decision rests on: it never shows on its own, also not before the decision arrives. Name its doc_ ID in the refs of the decision. Omit for a sheet to read.
+   */
+  basis?: boolean;
   /**
    * A short, stable name of the subject. Omit without one.
    */
@@ -9322,6 +9330,10 @@ export interface Document {
   title: string;
   text: string;
   refs: string[];
+  /**
+   * true when it never shows on its own: it was published with basis, or a decision of its sender names it.
+   */
+  basis?: boolean;
   topic?: Topic;
   area?: string;
   /**

@@ -916,7 +916,7 @@ test('a question shows what it points to and leads to a related one', async () =
     decision(1, {
       context: 'Two drafts are ready.',
       recommendation: 'A, it is shorter.',
-      refs: [id, decisionId(2), 'doc_00000000000000000000000001'],
+      refs: [id, decisionId(2), 'note_1'],
     }),
     decision(2),
   ]);
@@ -930,7 +930,7 @@ test('a question shows what it points to and leads to a related one', async () =
   await render(value);
   expect(text()).toContain('Two drafts are ready.');
   expect(text()).toContain('Recommended: A, it is shorter.');
-  expect(text()).toContain('Not shown here: doc_');
+  expect(text()).toContain('Not shown here: note_1');
   expect(text()).toContain('The content could not be loaded.');
   value.fail.clear();
   await click('Try again');

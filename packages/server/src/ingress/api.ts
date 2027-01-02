@@ -125,7 +125,7 @@ function viewApi(options: ApiOptions, folder: string) {
     ? inboxApi(new OperatorInbox(options.store, folder, options.messages.ports.clock))
     : undefined;
   const artifacts = artifactApi(options.store, folder, options.artifacts);
-  const files = fileApi(options.files);
+  const files = fileApi(options.files, (request) => operatorRequest(request, options));
   const decisions = decisionApi(
     decisionDesk(options.store, folder, options.eventScheduler),
     (request) => operatorRequest(request, options),

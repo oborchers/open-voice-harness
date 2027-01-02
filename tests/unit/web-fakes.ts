@@ -18,6 +18,7 @@ import type {
   Decision,
   Document as Sheet,
   DecisionAnswer,
+  FileDownloadTicket,
   SessionId,
 } from '@ovh/core/contracts';
 import type { Api } from '../../apps/web/platform/api';
@@ -360,6 +361,8 @@ export interface Fakes {
   carriedOut: Decision[];
   /** The current sheets of the server. */
   documents: Sheet[];
+  /** The files of the working folder, by ID. */
+  basisFiles: Record<string, FileDownloadTicket>;
   answered: { id: string; answer: DecisionAnswer }[];
   /** What the server does with an answer. Unset, it takes it. */
   take: Api['answerDecision'] | undefined;
@@ -432,6 +435,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     decisions: [],
     carriedOut: [],
     documents: [],
+    basisFiles: {},
     answered: [],
     take: undefined,
     canvasPreview: false,
@@ -779,6 +783,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     },
     referencedArtifact: (id) => run(`reference ${id}`, () => value.artifacts[id]!),
     documents: () => run('documents', () => structuredClone(value.documents)),
+    document: (id) => run(`document ${id}`, () => value.documents.find((one) => one.id === id)!),
+    basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
+    basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),
     finishDocument: ({ id, series, edition }) =>
       run(`finish ${series} ${edition}`, () => {
         value.documents = value.documents.filter((one) => one.id !== id);

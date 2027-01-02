@@ -7,7 +7,7 @@ import { HtmlView } from './html-view';
 import { MediaView } from './media-view';
 import { Skeleton } from './skeleton';
 
-const PdfView = lazy(() => import('./pdf-view'));
+export const PdfView = lazy(() => import('./pdf-view'));
 
 /** Where the browser loads the bytes of the file that an artifact shows. */
 function fileAddress({ sessionId, data }: Artifact): string {
@@ -16,11 +16,11 @@ function fileAddress({ sessionId, data }: Artifact): string {
 }
 
 /** A link with the look of the keys beside it. */
-export function DownloadButton({ artifact }: { artifact: Artifact }) {
+export function DownloadLink({ href, name }: { href: string; name: string }) {
   return (
     <a
-      href={fileAddress(artifact)}
-      download={artifact.data.file!.name}
+      href={href}
+      download={name}
       aria-label="Download file"
       title="Download file"
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink"
@@ -28,6 +28,10 @@ export function DownloadButton({ artifact }: { artifact: Artifact }) {
       <Download className="size-4" aria-hidden="true" />
     </a>
   );
+}
+
+export function DownloadButton({ artifact }: { artifact: Artifact }) {
+  return <DownloadLink href={fileAddress(artifact)} name={artifact.data.file!.name} />;
 }
 
 /** A PDF is drawn page by page, an HTML file shows its page and audio or video has a player. */

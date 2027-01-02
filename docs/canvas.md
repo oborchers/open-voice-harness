@@ -303,6 +303,35 @@ user interface sends `screen` only when that version was open on a visible page.
 A submitted approval cannot be changed. Until a sender has read it, the user can cancel it. After
 that there is no way back.
 
+### What a question rests on
+
+The card shows beside the question what `refs` and the `ref` of an option name:
+
+| ID     | What it is                                      | On the card                                        |
+| ------ | ----------------------------------------------- | -------------------------------------------------- |
+| `art_` | A text or file of a conversation                | The artifact as it is now                          |
+| `doc_` | A sheet                                         | Its title, text and files                          |
+| `upl_` | A file of the working folder, uploaded for this | PDF, picture and HTML page; else name and download |
+| `dec_` | Another question                                | A key that opens it                                |
+
+Upload such a file with `file_upload` or `POST /v1/files` and `"basis": true` instead of a
+`conversation_id`. Nothing opens and nothing is announced. Only you and the user read it:
+`file_download` takes its `file_id` alone.
+
+```json
+{ "basis": true, "name": "offer.pdf", "media_type": "application/pdf", "size": 48213, "sha256": "…" }
+```
+
+Publish a sheet that only shows what a question rests on with `"basis": true`, then name its
+`doc_` ID in `refs`. It never counts on its own: no card, no row under "To read", no item on the
+canvas, also before the question arrives and after the question dropped it. A sheet without
+`basis` that a decision of the same sender names counts no more either. The same edition keeps its
+ID; a new edition has a new one, so put the question again with it.
+
+OVH tidies up after 30 days. It finishes a sheet that never shows on its own once no waiting
+question named it for that long, and removes an uploaded file that no waiting question and no
+current sheet named for that long.
+
 ### For the user interface
 
 Without sign-in (`auth.mode = "none"`) OVH tells the user from a program by what a browser sends with a
@@ -352,6 +381,9 @@ curl -sS http://127.0.0.1:4766/v1/documents \
 ```
 
 `text` is Markdown. `topic` and `area` work as with decisions, and the reply lists the topics in use.
+`basis` is for a sheet that only shows [what a question rests on](#what-a-question-rests-on).
+`refs` also takes `upl_` files of the working folder, which show under the text.
+
 `refs` names decisions by `key` or `dec_` ID. The user gets each with its question and state as it
 stands when they read, so the text does not copy questions.
 

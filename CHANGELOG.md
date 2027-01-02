@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Files and sheets beside a question
+
+- With the canvas preview on, a question shows what it rests on: PDF, picture and HTML page right on the card, any other file with its name and a download. Agents upload such a file for the working folder with `file_upload` and `basis: true`, without a conversation, and name it in `refs`. Only you and that agent read it. See [canvas](docs/canvas.md#what-a-question-rests-on).
+- A sheet that a decision of the same sender names shows beside the question and no longer as a card of its own. `basis: true` on `document_put` keeps it out of the cards from the start.
+- A file that nothing names any more is removed after 30 days.
+- API: `conversation_id` is optional in `FileUpload` and `FileLookup`, and a file of the working folder has none in `FileDownloadTicket`.
+
 ### Attach any file
 
 - You can attach every file, such as Word, Excel, PowerPoint, ZIP and HEIC, hand it to an agent and download it unchanged. By default no file type is refused. A `profile.attachments.mediaTypes` list of your own still applies.

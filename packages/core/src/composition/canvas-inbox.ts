@@ -1,6 +1,7 @@
-import type { Artifact, DatabasePort, DecisionState } from '../contracts';
+import type { Artifact, DatabasePort } from '../contracts';
 import type { Canvas, PublishedSheet } from '../canvas';
 import type { DecisionRow } from '../decision';
+import { finished } from './basis';
 
 interface Inbox {
   db: DatabasePort;
@@ -40,21 +41,22 @@ export function artifactStored(
 
 /**
  * A new issue of a series takes over the item of the one that it replaces, and with it its number
- * and place. Without one it waits in the inbox.
+ * and place. Without one it waits in the inbox. A sheet that is only a basis has no item.
  */
 export function documentPublished(
   { canvas }: Inbox,
-  { folder, id, principal, sender }: PublishedSheet,
+  { folder, id, principal, sender, basis }: PublishedSheet,
   replaced: string | undefined,
   receiving: boolean,
 ): void {
   const from = { principal, name: sender };
+  if (basis) {
+    if (replaced) canvas.release(folder, replaced);
+    return;
+  }
   if (replaced) canvas.replace(folder, from, replaced, id);
   if (receiving) canvas.receive(folder, from, id);
 }
-
-/** A decision in one of these states asks for nothing any more. */
-const finished: readonly DecisionState[] = ['done', 'failed', 'closed'];
 
 /** The decisions of one edition of a series are one item. */
 const refOf = ({ id, value }: DecisionRow): string => {
@@ -85,6 +87,20 @@ function settle({ db, canvas }: Inbox, folder: string, ref: string): void {
   if (!waiting) canvas.release(folder, ref);
 }
 
+/** A sheet that a decision names shows beside its question and not as an item of its own. */
+function takeSheets({ db, canvas }: Inbox, { folder, value }: DecisionRow): void {
+  const { refs = [], options = [] } = value.content;
+  const named = [...refs, ...options.map(({ ref }) => ref ?? '')];
+  for (const ref of named.filter((ref) => ref.startsWith('doc_'))) {
+    const own = db
+      .query(
+        `SELECT 1 FROM documents WHERE folder=? AND id=? AND json_extract(value,'$.principal')=?`,
+      )
+      .get(folder, ref, value.principal);
+    if (own) canvas.release(folder, ref);
+  }
+}
+
 /** Keeps the canvas in step with a stored decision. `receiving` is the canvas preview. */
 export function decisionStored(
   inbox: Inbox,
@@ -94,6 +110,7 @@ export function decisionStored(
 ): void {
   const { folder, value } = next;
   const ref = refOf(next);
+  takeSheets(inbox, next);
   if (prior && refOf(prior) !== ref) settle(inbox, folder, refOf(prior));
   if (finished.includes(next.state)) settle(inbox, folder, ref);
   else if (receiving && asksAgain(prior, next)) {
