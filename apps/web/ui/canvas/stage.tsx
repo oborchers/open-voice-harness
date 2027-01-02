@@ -105,7 +105,7 @@ function Middle(props: StageProps) {
     return (
       <ReadingCard
         key={artifact}
-        {...{ ports, narrow, inCall }}
+        {...{ ports, narrow, inCall, handing: props.handing }}
         id={artifact}
         back={() => stack.choose(undefined)}
       />

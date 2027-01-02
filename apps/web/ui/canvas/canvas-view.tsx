@@ -16,7 +16,7 @@ import type { DropPlace } from '../../platform/api-canvas';
 import { Stage } from './stage';
 import { withTexts } from './scope';
 import { tileId, tilesOf, type Tile } from './tiles';
-import { travel, useUndoKey, type Travel } from './travel';
+import { partOf, travel, useUndoKey, type Travel } from './travel';
 import type { Answers } from './use-decisions';
 import { useFar, type Spot } from './use-far';
 import { usePinch } from './use-pinch';
@@ -164,10 +164,15 @@ export function CanvasView(props: CanvasViewProps) {
         )}
         <FileDrop
           ports={ports}
-          // The workbench takes files too once it is a surface of its own.
-          enabled={!!far.look}
-          place={() => placeOfDrop(stack.scope)}
-          added={far.arrived}
+          // The overview takes files, and a canvas on which nothing lies yet, which has no
+          // overview. The workbench takes them too once it is a surface of its own.
+          enabled={!narrow && (!!far.look || !far.areas)}
+          place={() => placeOfDrop(far.look && partOf(far.look, far.areas))}
+          added={(refs) => {
+            far.arrived(refs);
+            // What was dropped shows at once.
+            if (!far.look) far.ride({ level: 'all' });
+          }}
         >
           <Stage
             {...{ ports, answers, stack, narrow, inCall, counter, far, handing }}

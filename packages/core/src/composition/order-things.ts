@@ -31,6 +31,18 @@ function ofArtifact(artifact: Artifact | undefined, ref: string): Partial<OrderI
   return { ...content, file_id: id, conversation_id, name, media_type: mediaType, size };
 }
 
+/** The questions of a series, in their order. */
+function ofSeries(db: DatabasePort, folder: string, ref: string): Partial<OrderItem> {
+  const rows = db
+    .query(
+      `SELECT json_extract(value,'$.content.question') AS question FROM decisions
+      WHERE folder=? AND series_key || coalesce('#' || series_edition,'')=?
+      ORDER BY position,created_at,rowid`,
+    )
+    .all(folder, ref) as { question: string }[];
+  return rows.length ? { text: rows.map(({ question }) => question).join('\n') } : {};
+}
+
 /** What a recipient needs to fetch the content of a thing. */
 export function orderThing(
   { db, record, file }: { db: DatabasePort; record: (id: string) => unknown; file: FolderFiles },
@@ -45,7 +57,8 @@ export function orderThing(
     return { file_id: ref as AttachmentId, name, media_type: mediaType, size };
   }
   const sql = wording[ref.slice(0, 4) as keyof typeof wording];
-  const found = sql ? (db.query(sql).get(folder, ref) as { text: string } | null) : null;
+  if (!sql) return ofSeries(db, folder, ref);
+  const found = db.query(sql).get(folder, ref) as { text: string } | null;
   return found ? { text: found.text } : {};
 }
 

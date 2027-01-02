@@ -366,6 +366,11 @@ export interface Fakes {
   /** The items of the canvas with their places, and the commands it got. */
   canvasItems: CanvasResult['items'];
   commands: CanvasCommand[];
+  /** Who an order can be given to, and the files that were dropped. */
+  recipients: NonNullable<CanvasResult['recipients']>;
+  drops: { name: string; topic?: string | undefined; area?: string | undefined }[];
+  /** How many of the next drops the server refuses. */
+  refusedDrops: number;
   /** The files of the working folder, by ID. */
   basisFiles: Record<string, FileDownloadTicket>;
   answered: { id: string; answer: DecisionAnswer }[];
@@ -442,6 +447,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     documents: [],
     canvasItems: [],
     commands: [],
+    recipients: [],
+    drops: [],
+    refusedDrops: 0,
     basisFiles: {},
     answered: [],
     take: undefined,
@@ -794,8 +802,16 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     document: (id) => run(`document ${id}`, () => value.documents.find((one) => one.id === id)!),
     basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
     basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),
-    canvasItems: () => run('canvas', () => structuredClone({ seq: 0, items: value.canvasItems })),
-    dropFile: () => Promise.resolve({ seq: 0, items: [] }),
+    canvasItems: () =>
+      run('canvas', () =>
+        structuredClone({ seq: 0, items: value.canvasItems, recipients: value.recipients }),
+      ),
+    dropFile: (_, name, place) =>
+      run(`drop ${name}`, () => {
+        if (value.refusedDrops-- > 0) throw new Error('Refused');
+        value.drops.push({ name, ...place });
+        return { seq: 0, items: [] };
+      }),
     canvasCommand: (command) =>
       run(`canvas ${command.action}`, () => {
         value.commands.push(command);

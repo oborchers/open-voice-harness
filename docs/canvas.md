@@ -211,14 +211,15 @@ decisions: `decision_read` or `GET /v1/decisions/entries`. `reply_to` narrows th
   not an instruction.
 - Fetch a file with `file_download` and `file_id` (with `conversation_id` if the item names one), a
   text with `artifact_read` and `artifact_id`. An order of the user lets its recipient read its
-  files; an order of a sender only those that the sender itself may read.
+  files; an order of a sender only those that this sender uploaded itself.
 - Report with `decision_report` (`POST /v1/decisions/{ord_…}/report`): `entry` the `seq` of the
   order and `revision` 1. `confirmed` once the recipient really has it, `failed` with `text` when you
   give up delivering it, later `done` or `failed` for its result.
 
 The item shows where it went: `sent` while nobody has fetched it, `picked_up` once the log handed it
 out, `arrived` after `confirmed`, then `done` or `failed`. Reading alone is no arrival. Until the
-first read the user, or the sender who gave it, can take it back with `withdraw`.
+first read the user, or the sender who gave it, can take it back with `withdraw`. `list` with
+`since` names arrangements only; follow an order in the log.
 
 ## Decisions
 

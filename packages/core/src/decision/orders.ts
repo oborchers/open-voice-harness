@@ -77,7 +77,7 @@ export class Orders {
         createdAt: now,
         updatedAt: now,
         value: {
-          by: by.user ? 'user' : by.name,
+          by: by.user ? 'user' : claimed(by.name),
           principal: by.user ? 'user' : by.principal,
           to: name,
           text,
@@ -151,14 +151,22 @@ export class Orders {
     return view(this.change({ ...order, value: { ...order.value, ...noted } }, change.to));
   }
 
-  /** Hands waiting orders to a credential that has just become reachable under their name. */
-  reroute(folder: string, principal: string): void {
+  /**
+   * Hands every waiting order to whoever its name reaches now: to a new owner, and no more to one
+   * that has given the name up.
+   */
+  reroute(folder: string): void {
     this.storage.ports.transaction(() => {
       for (const order of this.orders.waiting(folder)) {
-        if (!this.orders.owners(folder, order.value.to).includes(principal)) continue;
-        if (this.orders.routed(order.id).has(principal)) continue;
-        // A new entry, because the recipient may have read past the first one.
-        this.hand(order, [principal]);
+        const owners = this.orders.owners(folder, order.value.to);
+        const routed = this.orders.routed(order.id);
+        const stale = [...routed.keys()].some((one) => !owners.includes(one));
+        const fresh = owners.filter((one) => !routed.has(one));
+        if (!stale && !fresh.length) continue;
+        if (stale) this.orders.hold(order.id);
+        // A new entry, because a recipient may have read past the first one.
+        const next = stale ? owners : fresh;
+        if (next.length) this.hand(order, next);
         this.announce(order);
       }
     });
@@ -201,17 +209,13 @@ export class Orders {
     return this.orders.grants(folder, principal, file);
   }
 
-  mentions(folder: string, id: string): boolean {
-    return this.orders.mentions(folder, id);
-  }
-
   /** Replaces the names that orders reach through a credential. */
   setRecipients(folder: string, principal: string, list: Recipient[]): Recipient[] {
     const { ports } = this.storage;
     return ports.transaction(() => {
       this.orders.replaceRecipients(folder, principal, list, this.storage.now());
       ports.announce(folder, 'senders.changed', []);
-      this.reroute(folder, principal);
+      this.reroute(folder);
       return this.orders.recipients(folder, principal);
     });
   }
@@ -225,6 +229,10 @@ export class Orders {
     return [...listed, ...senders.map((name) => ({ name }))];
   }
 }
+
+/** The name that a sender reports. Only the user is `user`, whatever a sender calls itself. */
+const claimed = (name: string): string =>
+  name.trim().toLowerCase() === 'user' ? `sender "${name}"` : name;
 
 function missing(): DecisionMissing {
   return new DecisionMissing('Order not found');

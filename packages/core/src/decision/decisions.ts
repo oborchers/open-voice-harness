@@ -36,7 +36,7 @@ export class Decisions {
   put(folder: string, input: DecisionPut, author: Author): DecisionPutResult {
     const result = putDecision(this.storage, folder, input, author);
     // A sender that is new under a name gets the orders that wait for it.
-    this.orders.reroute(folder, author.principal);
+    this.orders.reroute(folder);
     return result;
   }
   /** The topics in use in the working folder, the closest name first. */

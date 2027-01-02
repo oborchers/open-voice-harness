@@ -113,13 +113,6 @@ export class OrderRecords {
       )
       .get(folder, file.owner, file.id, principal);
   }
-  /** Whether an order that still counts names the ID. */
-  mentions(folder: string, id: string): boolean {
-    return !!this.db
-      .query("SELECT 1 FROM orders WHERE folder=? AND state<>'withdrawn' AND instr(value,?)>0")
-      .get(folder, id);
-  }
-
   replaceRecipients(folder: string, principal: string, list: Recipient[], time: string): void {
     this.db.query('DELETE FROM recipients WHERE folder=? AND principal=?').run(folder, principal);
     for (const { name, area, label } of list)

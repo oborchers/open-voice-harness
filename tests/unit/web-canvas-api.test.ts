@@ -99,3 +99,25 @@ test('the canvas list is read page by page, and a command answers with what it c
     { path: '/v1/canvas/commands', body: { action: 'undo', by: 'user' } },
   ]);
 });
+
+test('a dropped file goes as its bytes with its name and place, and a refusal is thrown', async () => {
+  const asked: { path: string; type: string | undefined }[] = [];
+  const answers = [
+    Response.json({ seq: 1, items: [] }),
+    Response.json({ seq: 2, items: [] }),
+    Response.json({ error: 'Too large' }, { status: 413 }),
+  ];
+  const fetch = ((path: string, init?: RequestInit) => {
+    asked.push({ path, type: (init!.headers as Record<string, string>)['Content-Type'] });
+    return Promise.resolve(answers.shift()!);
+  }) as typeof globalThis.fetch;
+  const api = canvasApi(fetch, () => Promise.reject(new Error('unused')));
+  const file = new File(['x'], 'a.png', { type: 'image/png' });
+  await api.dropFile(file, 'a b.png', { topic: 'Roof', area: 'Private' });
+  await api.dropFile(new File(['x'], 'raw'), 'raw', {});
+  expect(api.dropFile(file, 'a.png', {})).rejects.toThrow('Too large');
+  expect(asked.slice(0, 2)).toEqual([
+    { path: '/v1/canvas/files?name=a+b.png&topic=Roof&area=Private', type: 'image/png' },
+    { path: '/v1/canvas/files?name=raw', type: 'application/octet-stream' },
+  ]);
+});

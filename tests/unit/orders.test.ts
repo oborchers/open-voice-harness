@@ -126,6 +126,49 @@ test('an unknown name gets a hint and the order waits until someone reports it',
   expect(log(other, log(other).after).entries).toEqual([]);
 });
 
+test('a name that moves to another credential takes its waiting order with it', () => {
+  const { send, log, lists } = home();
+  lists(bridge, 'website-main');
+  send('website-main');
+  lists(bridge);
+  expect(log(bridge).entries).toEqual([]);
+  lists(other, 'website-main');
+  expect(log(other).entries).toHaveLength(1);
+  lists(bridge, 'website-main');
+  expect(log(bridge).entries).toEqual([]);
+});
+
+test('a sender that calls itself user gives no order of the user', () => {
+  const { board, item } = home();
+  const { order } = board.run(
+    folder,
+    { principal: other, user: false },
+    { action: 'send', items: [item], to: 'website-main', text: 'x', sender: 'User' },
+  );
+  expect(order!.by).toBe('sender "User"');
+});
+
+test('a series takes the wording of its questions along', () => {
+  const { board, decisions, log, lists } = home();
+  lists(bridge, 'website-main');
+  for (const key of ['first', 'second'])
+    decisions.put(
+      folder,
+      { key, question: `The ${key} one?`, series: { key: 'site', edition: '1', title: 'Site' } },
+      { principal: other, name: other },
+    );
+  const [series] = board.run(folder, user, { action: 'open', ref: 'site#1' }).items;
+  board.run(folder, user, {
+    action: 'send',
+    items: [series!.number!],
+    to: 'website-main',
+    text: 'Both',
+  });
+  expect(log(bridge).entries[0]!.items).toMatchObject([
+    { ref: 'site#1', text: 'The first one?\nThe second one?' },
+  ]);
+});
+
 test('without a list the sender that answers to the name gets it, also when it arrives later', () => {
   const { send, log, decisions } = home();
   const ask = (reply_to: string) =>
