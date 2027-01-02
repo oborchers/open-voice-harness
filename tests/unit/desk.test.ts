@@ -361,6 +361,12 @@ test('a card on a visible page counts as shown, also for an approval named from 
   expect(brief().decisions!.next[0]).toMatchObject({
     approval: { action: 'send this mail', recipients: ['list@example.org'] },
   });
+  const files = {
+    ...approval.approval!,
+    attachments: [{ name: 'plan.pdf', sha256: 'a'.repeat(64) }],
+  };
+  put({ ...approval, key: 'files', approval: files });
+  expect(brief().decisions!.next[1]).toMatchObject({ approval: { attachments: ['plan.pdf'] } });
   desk.shown(folder, mail.id, { revision: 1, visible: true });
   // No status call before: the card is what showed it.
   const reply = answer(mail.id, { option_ids: ['send'] });
