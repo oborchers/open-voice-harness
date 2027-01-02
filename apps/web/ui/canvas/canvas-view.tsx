@@ -1,21 +1,21 @@
-import type { Decision } from '@ovh/core/contracts';
 import { PanelLeft } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { fitVisualViewport } from '../../platform/visual-viewport';
 import { Button } from '../button';
-import { CanvasBar, type BarProps } from './bar';
 import type { Ports } from '../hooks';
 import { useLayer } from '../layers';
-import { Detail } from './detail';
-import { DocumentRows, Reading, useDocuments } from './documents';
-import { following, lists, walk } from './model';
-import { DecisionList } from './list';
-import { useDecisions, useSelectedDecision, type Answers } from './use-decisions';
+import { CanvasBar, type BarProps } from './bar';
+import { OverviewLines } from './overview';
+import { Progress } from './progress';
+import { scopeName } from './scope';
+import { Stage } from './stage';
+import type { Answers } from './use-decisions';
+import { useStack, type Stack } from './use-stack';
 
 export interface CanvasViewProps {
   ports: Ports;
   answers: Answers;
-  /** The phone layout: the list and one question, never both. */
+  /** The phone layout: the card alone, without the overview beside it. */
   narrow: boolean;
   signedIn: boolean;
   inCall: boolean;
@@ -23,50 +23,8 @@ export interface CanvasViewProps {
   leave: () => void;
   /** What must be seen from here too: the connection, warnings and waiting approvals. */
   status: ReactNode;
-  /** The call bar and the input row below the list. */
+  /** The call bar and the input row below the card. */
   bar: BarProps;
-  /** The narrow call bar below a question that covers the phone. */
-  callBar: ReactNode;
-}
-
-/** Deadlines and "Later" move on their own, so the view reads the time again now and then. */
-function useNow({ env }: Ports): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => env.every(30_000, () => setNow(Date.now())), [env]);
-  return now;
-}
-
-function useCanvasState({ ports, narrow, signedIn }: CanvasViewProps) {
-  const query = useDecisions(ports, signedIn);
-  const now = useNow(ports);
-  const value = query.data && lists(query.data, now);
-  const order = value ? walk(value) : [];
-  const [chosen, setChosen] = useState<{ id: string; asked: boolean }>();
-  // Beside the list one question is always open. It then stays until the user moves on.
-  if (!narrow && !chosen && order[0]) setChosen({ id: order[0], asked: false });
-  const decision = useSelectedDecision(ports, query.data, chosen?.id);
-  const documents = useDocuments(ports, signedIn);
-  // A sheet that is read covers the chosen question until it is finished or left.
-  const [reading, setReading] = useState<string>();
-  const sheet = documents.data?.find(({ id }) => id === reading);
-  const choose = (id: string | undefined) => {
-    setReading(undefined);
-    setChosen(id ? { id, asked: true } : undefined);
-  };
-  const read = (id: string) => {
-    if (narrow) setChosen(undefined);
-    setReading(id);
-  };
-  /** After an answer the next question comes, unless the user has already moved on. */
-  const answered = (id: string, walked: string[]) => {
-    const next = following(walked, id);
-    setChosen((current) => {
-      if (current?.id !== id) return current;
-      return next ? { id: next, asked: true } : undefined;
-    });
-  };
-  const asked = !!chosen?.asked;
-  return { query, now, value, order, decision, choose, answered, asked, documents, sheet, read };
 }
 
 /** The canvas follows the visible area, so an open phone keyboard never covers its keys. */
@@ -76,77 +34,59 @@ function useFittedCanvas() {
   return canvas;
 }
 
-function Head({ leave }: { leave: () => void }) {
+function Counter({ stack, above }: { stack: Stack; above: boolean }) {
+  const { order, scope, given, listed, list, undo, query } = stack;
+  if (!query.data) return null;
   return (
-    <header className="flex min-h-14 shrink-0 items-center gap-2 px-2">
-      <Button variant="ghost" size="sm" className="h-11 px-2" onClick={leave}>
-        <PanelLeft className="size-5" aria-hidden="true" /> Conversations
-      </Button>
-      <h1 className="sr-only">Canvas</h1>
-    </header>
+    <Progress
+      left={order.length}
+      within={scope ? scopeName(scope) : undefined}
+      given={given}
+      listed={listed}
+      toggle={() => list(!listed)}
+      undo={undo}
+      above={above}
+    />
   );
 }
 
-/** What waits for the user: the list of open questions and the one that is open. */
+/** What waits for the user, one card at a time, with the overview beside it. */
 export function CanvasView(props: CanvasViewProps) {
-  const { ports, answers, narrow, inCall, leave, status, bar, callBar } = props;
-  const state = useCanvasState(props);
-  const { query, now, value, order, choose, answered, asked, documents, sheet, read } = state;
-  const decision = sheet ? undefined : state.decision;
+  const { ports, answers, narrow, signedIn, inCall, leave, status, bar } = props;
+  const stack = useStack(ports, answers, signedIn);
   const canvas = useFittedCanvas();
-  const open = !!(decision || sheet);
-  const covering = narrow && open;
-  const back = () => choose(undefined);
-  useLayer(back, covering);
-  const detail = (shown: Decision) => (
-    <Detail
-      key={shown.id}
-      ports={ports}
-      decision={shown}
-      all={query.data ?? []}
-      order={order}
-      answers={answers}
-      now={now}
-      inCall={inCall}
-      back={narrow ? back : undefined}
-      choose={choose}
-      focus={asked}
-      answered={answered}
-      callBar={narrow ? callBar : null}
-    />
-  );
+  useLayer(() => stack.list(false), stack.listed);
+  const counter = <Counter stack={stack} above={!narrow} />;
   return (
     <div
       ref={canvas}
       className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink"
     >
-      {!covering && <Head leave={leave} />}
+      <header className="flex min-h-14 shrink-0 items-center gap-2 px-2">
+        <Button variant="ghost" size="sm" className="h-11 px-2" onClick={leave}>
+          <PanelLeft className="size-5" aria-hidden="true" />
+          <span className={narrow ? 'sr-only' : undefined}>Conversations</span>
+        </Button>
+        <h1 className="sr-only">Canvas</h1>
+        {narrow && counter}
+      </header>
       {status}
       <div className="flex min-h-0 flex-1">
-        {!covering && (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col md:w-[24rem] md:flex-none md:border-r md:border-line">
-            <DocumentRows query={documents} selected={sheet?.id} choose={read} />
-            <DecisionList
-              lists={value}
-              failed={query.isError}
-              retry={() => void query.refetch()}
-              selected={narrow ? undefined : decision?.id}
-              choose={(next) => choose(next.id)}
-              now={now}
+        {!narrow && (
+          <div className="w-60 shrink-0 overflow-y-auto overscroll-contain border-r border-line">
+            <OverviewLines
+              value={stack.overview}
+              total={stack.total}
+              scope={stack.scope}
+              choose={stack.narrowTo}
             />
           </div>
         )}
-        {decision && detail(decision)}
-        <Reading
-          ports={ports}
-          sheet={sheet}
-          back={narrow ? back : undefined}
-          open={choose}
-          callBar={narrow ? callBar : null}
-        />
-        {!narrow && !open && <div className="flex-1" />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Stage {...{ ports, answers, stack, narrow, inCall, counter }} />
+        </div>
       </div>
-      {!covering && <CanvasBar {...bar} />}
+      <CanvasBar {...bar} />
     </div>
   );
 }

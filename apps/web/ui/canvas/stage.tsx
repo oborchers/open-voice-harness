@@ -1,0 +1,138 @@
+import type { ReactNode } from 'react';
+import { Button } from '../button';
+import type { Ports } from '../hooks';
+import { Skeleton } from '../skeleton';
+import { Detail, partEntries, Steps } from './detail';
+import { Frame } from './frame';
+import { referenced } from './model';
+import { useSettled } from './refs';
+import { DocumentRows, SheetCard } from './documents';
+import { DecisionList } from './list';
+import { OverviewLines } from './overview';
+import { scopeName } from './scope';
+import type { Answers } from './use-decisions';
+import type { Stack } from './use-stack';
+
+interface StageProps {
+  ports: Ports;
+  answers: Answers;
+  stack: Stack;
+  narrow: boolean;
+  inCall: boolean;
+}
+
+/** The counter of a large screen, which stands above whatever the middle shows. */
+interface Placing {
+  counter: ReactNode;
+}
+
+function LoadFailed({ retry }: { retry: () => void }) {
+  return (
+    <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
+      The questions could not be loaded.
+      <Button onClick={retry}>Try again</Button>
+    </p>
+  );
+}
+
+/** Nothing is left: of the part that was walked through, or at all. */
+function Done({ stack }: { stack: Stack }) {
+  const { scope, total, narrowTo, documents } = stack;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-4 text-center">
+      {documents.isError && (
+        <p role="alert" className="flex items-center gap-2 text-sm text-warn">
+          The sheets could not be loaded.
+          <Button onClick={() => void documents.refetch()}>Try again</Button>
+        </p>
+      )}
+      <p className="text-2xl text-muted">
+        {scope && total ? `${scopeName(scope)} is done.` : 'Nothing is waiting for you.'}
+      </p>
+      {scope && total > 0 && (
+        <Button variant="primary" onClick={() => narrowTo(undefined)}>
+          Continue with everything else, {total} left
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Every question, whatever part is walked through. A phone picks the part here. */
+function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
+  const { value, now, open, total, scope, narrowTo, overview, documents } = stack;
+  return (
+    <div data-list className={narrow ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''}>
+      <div className="mx-auto max-w-2xl">
+        {narrow && <OverviewLines value={overview} total={total} scope={scope} choose={narrowTo} />}
+        {/* The list opens from the counter, which is there once the questions are. */}
+        <DecisionList lists={value!} choose={(decision) => open(decision.id)} now={now} />
+        <DocumentRows query={documents} choose={open} />
+      </div>
+    </div>
+  );
+}
+
+/** What the middle of the canvas holds: one card, the full list or that nothing is left. */
+function Middle({ ports, answers, stack, narrow, inCall }: StageProps) {
+  const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
+  const showAll = () => stack.list(true);
+  if (listed) return <FullList stack={stack} narrow={narrow} />;
+  if (sheet)
+    return (
+      <SheetCard
+        key={sheet.id}
+        ports={ports}
+        sheet={sheet}
+        narrow={narrow}
+        focus={stack.asked}
+        steps={<Steps order={order} id={sheet.id} choose={stack.choose} />}
+        menu={[partEntries({ parts, scope, narrowTo, showAll })]}
+        open={stack.open}
+        seen={() => stack.answered(sheet.id, order)}
+      />
+    );
+  if (decision)
+    return (
+      <Detail
+        key={decision.id}
+        ports={ports}
+        decision={decision}
+        all={stack.all}
+        order={order}
+        answers={answers}
+        now={stack.now}
+        inCall={inCall}
+        narrow={narrow}
+        choose={stack.choose}
+        focus={stack.asked}
+        answered={stack.answered}
+        parts={parts}
+        scope={scope}
+        narrowTo={narrowTo}
+        showAll={showAll}
+      />
+    );
+  if (query.isError && !query.data) return <LoadFailed retry={() => void query.refetch()} />;
+  // Nothing is said about being done before both have answered.
+  if (!query.data || documents.isPending)
+    return (
+      <div className="flex-1">
+        <Skeleton className="m-4 h-12 w-2/3" />
+      </div>
+    );
+  return <Done stack={stack} />;
+}
+
+/** The middle of the canvas. A large screen places it and keeps the counter with it. */
+export function Stage({ counter, ...props }: StageProps & Placing) {
+  const { decision, sheet, listed } = props.stack;
+  const shown = sheet ?? decision;
+  const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
+  if (props.narrow) return <Middle {...props} />;
+  return (
+    <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
+      <Middle {...props} />
+    </Frame>
+  );
+}

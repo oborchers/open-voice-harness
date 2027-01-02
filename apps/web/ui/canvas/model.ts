@@ -10,12 +10,14 @@ export interface Row {
 
 export interface Lists {
   toDecide: Row[];
+  /** The user asked back and waits for the reply of the sender. */
+  asked: Row[];
   later: Row[];
   /** Answered and not yet carried out. */
   sent: Row[];
 }
 
-const waiting: ReadonlySet<DecisionState> = new Set(['open', 'clarifying']);
+const unanswered: ReadonlySet<DecisionState> = new Set(['open', 'clarifying']);
 const sent: ReadonlySet<DecisionState> = new Set(['submitted', 'answered', 'failed']);
 
 function putOff(decision: Decision, now: number): boolean {
@@ -24,13 +26,14 @@ function putOff(decision: Decision, now: number): boolean {
   return until === undefined || Date.parse(until) > now;
 }
 
+/** Whether it is the user's turn. A question that they asked back waits for its sender. */
 export function needsAnswer(decision: Decision, now: number): boolean {
-  return waiting.has(decision.state) && !putOff(decision, now);
+  return decision.state === 'open' && !putOff(decision, now);
 }
 
 export function overdue(decision: Decision, now: number): boolean {
   const { deadline } = decision.content;
-  return !!deadline && waiting.has(decision.state) && Date.parse(deadline) < now;
+  return !!deadline && unanswered.has(decision.state) && Date.parse(deadline) < now;
 }
 
 const seriesKey = ({ content }: Decision) =>
@@ -44,27 +47,32 @@ const age = (a: Decision, b: Decision) =>
 const place = (a: Decision, b: Decision) =>
   (a.content.series?.position ?? Infinity) - (b.content.series?.position ?? Infinity) || age(a, b);
 
+const due = ({ content }: Decision) =>
+  content.deadline ? Date.parse(content.deadline) : Number.MAX_SAFE_INTEGER;
+
 function rows(decisions: Decision[]): Row[] {
   const byKey = new Map<string, Decision[]>();
   for (const decision of [...decisions].sort(age)) {
     const key = seriesKey(decision) ?? decision.id;
     byKey.set(key, [...(byKey.get(key) ?? []), decision]);
   }
+  // Fixed order: the nearest deadline first, then what came first. A series is one row.
   const list = [...byKey].map(([key, members]) => {
+    const deadline = Math.min(...members.map(due));
+    const arrival = members[0]!;
     members.sort(place);
     const first = members[0]!;
-    return { key, title: first.content.series?.title ?? first.content.question, members };
+    const title = first.content.series?.title ?? first.content.question;
+    return { key, title, members, deadline, arrival };
   });
-  // Rows of one sender and topic stand together, where the oldest of them is.
-  const group = ({ members }: Row) =>
-    JSON.stringify([senderName(members[0]!), members[0]!.content.topic ?? '']);
-  const order = [...new Set(list.map(group))];
-  return list.sort((a, b) => order.indexOf(group(a)) - order.indexOf(group(b)));
+  list.sort((a, b) => a.deadline - b.deadline || age(a.arrival, b.arrival));
+  return list.map(({ key, title, members }) => ({ key, title, members }));
 }
 
 export function lists(decisions: Decision[], now: number): Lists {
   return {
     toDecide: rows(decisions.filter((decision) => needsAnswer(decision, now))),
+    asked: rows(decisions.filter((decision) => decision.state === 'clarifying')),
     later: rows(decisions.filter((decision) => putOff(decision, now))),
     sent: rows(decisions.filter((decision) => sent.has(decision.state))),
   };
@@ -108,15 +116,16 @@ const stamp = (iso: string) =>
   });
 export { stamp };
 
-const chosen = (decision: Decision) => {
-  const { option_ids = [] } = decision.answer ?? {};
-  return option_ids
-    .map((id) => {
-      const option = decision.content.options?.find((candidate) => candidate.id === id);
-      return option ? `${id} ${option.label}` : id;
-    })
-    .join(', ');
-};
+/** The letter that stands before an option on screen. The sender's own ID is not for reading. */
+export const letter = (at: number): string =>
+  at < 26 ? String.fromCharCode(65 + at) : String(at + 1);
+
+/** An option as the card names it, such as "B White". */
+function named(content: Decision['content'], id: string): string {
+  const options: readonly DecisionOption[] = content.options ?? [];
+  const at = options.findIndex((option) => option.id === id);
+  return at < 0 ? id : `${letter(at)} ${options[at]!.label}`;
+}
 
 /** What the user answered, in one line. */
 export function answerWords(decision: Decision): string | undefined {
@@ -126,7 +135,8 @@ export function answerWords(decision: Decision): string | undefined {
     const field = decision.content.fields?.find((candidate) => candidate.id === id);
     return `${field?.label ?? id}: ${value}`;
   });
-  return [chosen(decision), ...values, answer.text].filter(Boolean).join(', ') || 'Done';
+  const chosen = (answer.option_ids ?? []).map((id) => named(decision.content, id)).join(', ');
+  return [chosen, ...values, answer.text].filter(Boolean).join(', ') || 'Done';
 }
 
 const closed = (decision: Decision) => {
@@ -177,11 +187,35 @@ export function referenced({ refs = [], approval, ...content }: Decision['conten
   const ids = [...options.flatMap(({ ref }) => (ref ? [ref] : [])), ...refs, ...named];
   return [...new Set(ids)].map((id) => {
     const option = options
-      .filter(({ ref }) => ref === id)
-      .map((one) => `${one.id} ${one.label}`)
+      .flatMap(({ ref, label }, at) => (ref === id ? [`${letter(at)} ${label}`] : []))
       .join(', ');
     return { id, ...(option ? { option } : {}) };
   });
+}
+
+/**
+ * The option that the sender recommends. It is never read from the wording, and an approval has
+ * none: OVH does not lean to a side of something that cannot be taken back.
+ */
+export function recommendedOption({ form, recommended }: Decision['content']): string | undefined {
+  return form === 'approval' ? undefined : recommended;
+}
+
+/** A question of this length is read in two parts: what is asked first, then the rest. */
+const long = 160;
+
+/** The first sentence of a long question and what follows it. Nothing is left out. */
+export function questionParts(question: string): { lead: string; rest: string } {
+  const end =
+    question.length > long ? /(?<=[.!?…])\s+(?=[\p{Lu}\p{N}"“„(])|\n+/u.exec(question) : null;
+  if (!end) return { lead: question, rest: '' };
+  return { lead: question.slice(0, end.index), rest: question.slice(end.index + end[0].length) };
+}
+
+/** Whether the user can still take their last answer back. */
+export function undoable({ state, answer, passed_on }: Decision): boolean {
+  if (!answer || passed_on) return false;
+  return state === 'open' ? answer.kind === 'later' : unanswered.has(state) || sent.has(state);
 }
 
 /** The one line that says where a decision stands. A new open question has none. */

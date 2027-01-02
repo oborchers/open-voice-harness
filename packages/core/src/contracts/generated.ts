@@ -8563,6 +8563,10 @@ export interface DecisionApproval {
    * Every attached file. Omit if there is none.
    */
   attachments?: ApprovalAttachment[];
+  /**
+   * Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.
+   */
+  details?: DecisionDetail[];
 }
 /**
  * A question for the user that stays until it is answered or closed. Send content to look at as an artifact, never answer buttons inside a page.
@@ -8615,6 +8619,10 @@ export interface DecisionPut {
    * What you recommend and why. Omit without one.
    */
   recommendation?: string;
+  /**
+   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option.
+   */
+  recommended?: string;
   /**
    * What the user should look at. Show content as an artifact and name it here. Omit without one.
    *
@@ -8724,6 +8732,10 @@ export interface DecisionApproval1 {
    * Every attached file. Omit if there is none.
    */
   attachments?: ApprovalAttachment[];
+  /**
+   * Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.
+   */
+  details?: DecisionDetail[];
 }
 /**
  * Omit without one.
@@ -8828,6 +8840,10 @@ export interface DecisionPut1 {
    * What you recommend and why. Omit without one.
    */
   recommendation?: string;
+  /**
+   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option.
+   */
+  recommended?: string;
   /**
    * What the user should look at. Show content as an artifact and name it here. Omit without one.
    *

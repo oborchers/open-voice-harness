@@ -86,22 +86,32 @@ async function changed(value: Fakes, type: string) {
   await settle();
 }
 
+const title = () => document.querySelector('h2[tabindex]')?.textContent;
+const counter = () =>
+  [...document.querySelectorAll('button')].find((one) => / left/.test(one.textContent ?? ''))!;
+async function openList() {
+  await act(async () => {
+    counter().click();
+    await Promise.resolve();
+  });
+  await settle();
+}
+
 test('without a sheet nothing is added to the canvas', async () => {
   await render(app([]));
+  expect(counter().textContent).toBe('1 left');
+  await openList();
   expect(text()).not.toContain('To read');
 });
 
-test('a sheet is read on the phone and "Seen" takes it away', async () => {
+test('a sheet is a card after the decisions, and "Seen" takes it away', async () => {
   const value = app([brief({ topic: 'Household' })]);
   await render(value);
-  expect(text()).toContain('To read');
-  expect(text()).toContain('chief · Household');
-  await click('Morning briefing');
+  expect(title()).toBe('Question 1?');
+  expect(counter().textContent).toBe('2 left');
+  await click('AFirst');
+  expect(sheet()?.textContent).toContain('chief · Household');
   expect(sheet()?.textContent).toContain('The tiler starts at nine.');
-  expect(text()).not.toContain('Nothing to decide');
-  await click('Back');
-  expect(sheet()).toBeNull();
-  await click('Morning briefing');
   value.fail.add('finish morning-brief 2027-01-02');
   await click('Seen');
   expect(text()).toContain('Not received yet');
@@ -109,7 +119,26 @@ test('a sheet is read on the phone and "Seen" takes it away', async () => {
   await click('Seen');
   expect(value.log).toContain('finish morning-brief 2027-01-02');
   expect(sheet()).toBeNull();
-  expect(text()).not.toContain('To read');
+  expect(text()).toContain('Nothing is waiting for you.');
+});
+
+test('a sheet counts in its part of the overview and is listed to be read', async () => {
+  const value = app([brief({ area: 'Private', topic: 'Household' })], false);
+  await render(value);
+  const lines = [...document.querySelectorAll('nav[aria-label="Overview"] button')];
+  expect(lines.map((one) => one.textContent)).toEqual([
+    'Everything2',
+    'Private1',
+    'Household1',
+    'Other1',
+  ]);
+  await click('Private');
+  expect(counter().textContent).toBe('1 left in Private');
+  expect(sheet()).not.toBeNull();
+  await click('Seen');
+  expect(text()).toContain('Private is done.');
+  await click('Continue with everything else, 1 left');
+  expect(title()).toBe('Question 1?');
 });
 
 test('a sheet names questions with their state and opens one', async () => {
@@ -126,6 +155,7 @@ test('a sheet names questions with their state and opens one', async () => {
     false,
   );
   await render(value);
+  await openList();
   await click('Morning briefing');
   const named = document.querySelector('ul[aria-label="Questions in this sheet"]')!;
   expect(named.children).toHaveLength(1);
@@ -136,22 +166,27 @@ test('a sheet names questions with their state and opens one', async () => {
   });
   await settle();
   expect(sheet()).toBeNull();
-  expect(document.querySelector('h2[tabindex]')?.textContent).toBe('Question 1?');
+  expect(title()).toBe('Question 1?');
 });
 
 test('the sheets follow the server, also when a named question changes', async () => {
   const value = app([brief()], false);
   await render(value);
+  await openList();
   value.documents = [brief({ title: 'Evening briefing' })];
   await changed(value, 'document.changed');
   expect(text()).toContain('Evening briefing');
+  await click('Evening briefing');
   value.documents = [];
   await changed(value, 'decision.changed');
-  expect(text()).not.toContain('To read');
+  // A sheet that was finished elsewhere leaves its card, and the next one comes.
+  expect(sheet()).toBeNull();
+  expect(title()).toBe('Question 1?');
 });
 
 test('sheets that cannot be loaded say so and can be asked for again', async () => {
   const value = app([brief()]);
+  value.decisions = [];
   value.fail.add('documents');
   await render(value);
   await act(() => Bun.sleep(1500));
@@ -159,7 +194,7 @@ test('sheets that cannot be loaded say so and can be asked for again', async () 
   expect(text()).toContain('The sheets could not be loaded.');
   value.fail.clear();
   await click('Try again');
-  expect(text()).toContain('Morning briefing');
+  expect(title()).toBe('Morning briefing');
 });
 
 test('every page of the sheets is read and one issue is finished', async () => {
