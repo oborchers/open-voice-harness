@@ -1,6 +1,6 @@
 /** The canvas seen from afar: rides, the part walked through from there and the undo. */
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import type { CanvasItem, Decision, FolderEvent } from '@ovh/core/contracts';
 import { decision, decisionId } from './web-canvas-fixtures';
 import { fakes, type Fakes } from './web-fakes';
@@ -103,6 +103,131 @@ async function press(key: string, target: Element = document.body, extra = { met
   });
   await settle();
 }
+
+/** happy-dom lays nothing out, so the stage gets the size of a desktop screen. */
+const measured = { clientWidth: 1200, clientHeight: 740 };
+beforeAll(() => {
+  for (const [name, size] of Object.entries(measured))
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset['stage'] === undefined ? 0 : size;
+      },
+    });
+  Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+    configurable: true,
+    value: () => {},
+  });
+});
+
+const scale = () => Number(/scale\(([\d.]+)\)/.exec(far().style.transform)![1]);
+
+async function send(target: Element, event: Event) {
+  await act(async () => {
+    target.dispatchEvent(event);
+    await Promise.resolve();
+  });
+  await settle();
+}
+
+const pointer = (type: string, clientY: number) =>
+  new PointerEvent(type, { bubbles: true, button: 0, clientX: 10, clientY, pointerId: 1 });
+
+/** Takes a tile up and lets it go `dy` further down. */
+async function drag(n: number, dy: number, release = true) {
+  await send(tile(n), pointer('pointerdown', 100));
+  await send(tile(n), pointer('pointermove', 100 + dy));
+  if (release) await send(tile(n), pointer('pointerup', 100 + dy));
+}
+
+test('each look draws the world nearer than the one farther out', async () => {
+  await render();
+  await click(distance('All'));
+  const all = scale();
+  await click(distance('Area'));
+  const area = scale();
+  await click(distance('Topic'));
+  expect(area).toBeGreaterThanOrEqual(all);
+  expect(scale()).toBeGreaterThanOrEqual(area);
+  await click(distance('Card'));
+  expect(far().inert).toBe(true);
+});
+
+test('a dragged tile trades with the tile at the target, by one command', async () => {
+  const value = await render();
+  await click(distance('All'));
+  const before = places();
+  await drag(2, 124);
+  expect(value.commands).toMatchObject([{ action: 'swap', items: [2, 3] }]);
+  // The click that ends a drag opens nothing.
+  await click(tile(2));
+  expect(far().dataset['field']).toBeUndefined();
+  expect(before).not.toEqual({});
+});
+
+test('a tile moves to a free place of its topic, and a lost answer is asked for once more', async () => {
+  const value = await render();
+  value.canvasItems = [item(1, 0), item(2, 0), item(3, 64), item(4, 0)];
+  await act(async () => {
+    value.events().event({ type: 'canvas.changed', seq: 3, folder: '/work/inventory' } as never);
+    await Promise.resolve();
+  });
+  await settle();
+  const asked: string[] = [];
+  value.ports.api.canvasCommand = (command) => {
+    asked.push(`${command.action} ${command.x} ${command.y} ${command.request_id}`);
+    return Promise.reject(new Error('offline'));
+  };
+  await click(distance('All'));
+  await drag(2, 124);
+  expect(asked).toHaveLength(2);
+  expect(asked[0]).toStartWith('move 32 0 ');
+  expect(asked[1]).toBe(asked[0]);
+});
+
+test('Escape puts a dragged tile back, and nothing is sent', async () => {
+  const value = await render();
+  await click(distance('All'));
+  const before = places();
+  await drag(2, 124, false);
+  expect(places()).not.toEqual(before);
+  await press('Escape', document.body, { metaKey: false });
+  expect(places()).toEqual(before);
+  expect(value.commands).toEqual([]);
+});
+
+const rested = () => act(() => Bun.sleep(460));
+/** The wheel of happy-dom knows no modifier keys. */
+const wheel = (deltaY: number, ctrlKey = true) =>
+  Object.assign(new Event('wheel', { bubbles: true, cancelable: true }), { ctrlKey, deltaY });
+const gesture = (type: string, scaled: number) =>
+  Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale: scaled });
+
+test('two fingers ride one distance, closer to what they are on', async () => {
+  await render();
+  const stage = document.querySelector('[data-stage]')!;
+  const at = () => far().dataset['field'] ?? 'card';
+  const pressed = () => view().querySelector('[aria-pressed="true"]')!.textContent;
+  // A little turn adds up before it counts as a step.
+  await send(stage, wheel(10));
+  expect(pressed()).toBe('Card');
+  await send(stage, gesture('gestureend', 1.05));
+  expect(pressed()).toBe('Card');
+  for (const expected of ['Workbench', 'Topic', 'Area', 'All']) {
+    await send(stage, wheel(60));
+    expect(pressed()).toBe(expected);
+    await rested();
+  }
+  // A scroll without Ctrl is a scroll, and the same gesture counts once.
+  await send(stage, wheel(-60, false));
+  expect(at()).toBe('all');
+  await send(tile(1), gesture('gesturestart', 1));
+  await send(tile(1), gesture('gestureend', 1.4));
+  expect(at()).toBe('area');
+  expect(button('Work through Business, 1')).toBeDefined();
+  await send(stage, gesture('gestureend', 1.4));
+  expect(at()).toBe('area');
+});
 
 test('from afar no card shows anything, and a ride loads none anew', async () => {
   const value = await render();

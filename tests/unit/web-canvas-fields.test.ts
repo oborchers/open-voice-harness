@@ -193,3 +193,49 @@ test('an edition of a series is one tile, whatever each of its questions waits f
     [decisionId(4), decisionId(4), 1],
   ]);
 });
+
+test('a tile says until when, what is recommended or why it only lies there', () => {
+  const now = Date.parse('2027-01-02T08:00:00.000Z');
+  const all = [
+    decision(1, { deadline: '2027-01-01T08:00:00.000Z' }),
+    decision(2, { deadline: '2027-02-01T08:00:00.000Z' }),
+    decision(3, { recommended: 'B' }),
+    decision(4),
+    decision(5, {}, { state: 'clarifying' }),
+    decision(
+      6,
+      {},
+      { answer: { seq: 1, kind: 'later' }, snoozed_until: '2027-03-01T08:00:00.000Z' },
+    ),
+  ];
+  const sheet = { id: 'doc_1', title: 'Briefing', created_at: '2027-01-02T07:00:00.000Z' };
+  const view = { class: 'desk', x: 32, y: 18, shelved: false };
+  const shelved = { ...view, shelved: true };
+  const tiles = tilesOf({
+    lists: lists(all, now),
+    sheets: [sheet as never],
+    canvas: {
+      seq: 1,
+      items: [
+        { ref: decisionId(3), number: 3, views: [view] },
+        { ref: decisionId(4), number: 4, views: [shelved] },
+      ] as never,
+    },
+    placeOf: () => ({ area: 'Private', topic: 'Roof' }),
+    now,
+  });
+  const of = (id: string) => tiles.find((one) => one.id === id)!;
+  expect(of(decisionId(1)).note).toStartWith('Overdue since');
+  expect(of(decisionId(1)).late).toBe(true);
+  expect(of(decisionId(2)).note).toStartWith('Due ');
+  expect(of(decisionId(3))).toMatchObject({
+    note: 'Recommended: B Second',
+    item: 3,
+    place: { x: 32, y: 18 },
+    area: 'Private',
+  });
+  expect(of(decisionId(4)).place).toBeUndefined();
+  expect([of(decisionId(5)).note, of(decisionId(5)).waiting]).toEqual(['You asked back', 0]);
+  expect([of(decisionId(6)).note, of(decisionId(6)).waiting]).toEqual(['Later', 0]);
+  expect(of('doc_1')).toMatchObject({ note: 'To read', waiting: 1, title: 'Briefing' });
+});
