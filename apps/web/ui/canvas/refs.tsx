@@ -212,7 +212,7 @@ export function Files({ ports, ids }: { ports: Ports; ids: string[] }) {
 }
 
 /** A sheet that the question points to or that was laid beside it, with its files. */
-export function ReferencedSheet({ ports, id, option }: Reference & { ports: Ports }) {
+function ReferencedSheet({ ports, id, option }: Reference & { ports: Ports }) {
   const { data, isError, refetch } = useQuery<Sheet>(sheetQuery(ports, id));
   const content = () => {
     if (isError && !data) return <Failed retry={refetch} />;

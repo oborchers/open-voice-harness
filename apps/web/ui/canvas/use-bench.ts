@@ -57,7 +57,7 @@ function partWindow(question: BenchWindow, named: CanvasPart): BenchWindow {
   return { ...question, key, part, ref: part, title, rect: { x, y, w, h }, z, zoom, by };
 }
 
-export function benchOf(result: CanvasResult | undefined): Lying {
+function benchOf(result: CanvasResult | undefined): Lying {
   const windows: BenchWindow[] = [];
   const away: Away[] = [];
   let question: string | undefined;

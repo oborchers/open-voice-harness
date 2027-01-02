@@ -19,7 +19,7 @@ export type Zone = NonNullable<CanvasCommand['zone']>;
 export const surface = { w: 9600, h: 5400 } as const;
 
 /** The smallest window that the server keeps. */
-export const least = { w: 1200, h: 800 } as const;
+const least = { w: 1200, h: 800 } as const;
 
 /** The size that a window takes where something is dropped onto the surface. */
 export const dropped = { w: 2800, h: 3600 } as const;
