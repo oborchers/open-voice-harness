@@ -3,7 +3,7 @@ export const documentTools = [
   {
     name: 'document_put',
     description:
-      'Publish a sheet for the user to read, such as a morning briefing, in Markdown, that belongs to no conversation. Only text is required. Give it a series when later issues should replace it; without edition you get a new one. It shows on the canvas and stays until you or the user finish it. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put.',
+      'Publish a sheet for the user to read, such as a morning briefing, in Markdown, that belongs to no conversation. Only text is required. Give it a series when later issues should replace it; without edition you get a new one. It shows on the canvas and stays until you or the user finish it. A sheet that only shows what a decision rests on takes basis, and the decision names its doc_ ID in refs; a sheet named there never shows on its own. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put.',
     inputSchema: {
       description: 'A sheet of a series that belongs to the working folder, not to a conversation.',
       type: 'object',
@@ -34,12 +34,17 @@ export const documentTools = [
           type: 'array',
           items: {
             type: 'string',
-            description: 'A decision key or a dec_ ID.',
+            description: 'A decision key, a dec_ ID or the upl_ ID of a file to show.',
             minLength: 1,
             maxLength: 200,
           },
           description:
-            'Decisions that the text is about. They show with their state, so do not copy their questions. Omit without one.',
+            'Decisions that the text is about, which show with their state, so do not copy their questions, and upl_ files that you uploaded with basis, which show under the text. Omit without one.',
+        },
+        basis: {
+          type: 'boolean',
+          description:
+            'true for a sheet that only shows what a decision rests on: it never shows on its own, also not before the decision arrives. Name its doc_ ID in the refs of the decision. Omit for a sheet to read.',
         },
         topic: {
           type: 'string',

@@ -89,7 +89,7 @@ export const decisionTools = [
               },
               ref: {
                 type: 'string',
-                description: 'dec_, doc_ or art_ ID that shows the option. Omit without one.',
+                description: 'dec_, doc_, art_ or upl_ ID that shows the option. Omit without one.',
                 minLength: 1,
                 maxLength: 200,
               },
@@ -153,7 +153,7 @@ export const decisionTools = [
             maxLength: 200,
           },
           description:
-            'What the user should look at. Show content as an artifact and name it here. Omit without one.',
+            'What the user should look at, shown beside the question: art_ texts, doc_ sheets that you published with basis, and upl_ files that you uploaded with basis. Omit without one.',
         },
         deadline: {
           type: 'string',

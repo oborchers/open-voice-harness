@@ -17,6 +17,6 @@ export async function callFileTool(
     const input = parseFileUpload(withKey(args, context.key));
     return reply(await files.upload(context.sender, input, context.host));
   }
-  const found = files.download(parseFileLookup(args), context.host);
+  const found = files.download(parseFileLookup(args), context.host, context.sender.principal);
   return found ? reply(found) : reply({ code: 'not_found', error: fileMissing }, true);
 }

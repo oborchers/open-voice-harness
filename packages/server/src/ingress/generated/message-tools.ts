@@ -256,7 +256,7 @@ export const messageTools = [
   {
     name: 'file_upload',
     description:
-      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. The answer names the conversation_id that gets it. Uploading shows nothing to the user.',
+      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. The answer names the conversation_id that gets it. Uploading shows nothing to the user. For the basis of a decision or sheet send basis instead of conversation_id.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -265,7 +265,12 @@ export const messageTools = [
           type: 'string',
           pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
           description:
-            'Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one.',
+            'Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one, and always with basis.',
+        },
+        basis: {
+          type: 'boolean',
+          description:
+            'true keeps the file with the working folder instead of a conversation, as the basis of a decision or sheet: name its upl_ ID in their refs. Nothing opens and nothing is announced. Do not send conversation_id with it. Omit for a file of a conversation.',
         },
         name: { type: 'string', minLength: 1, maxLength: 255, description: 'File name to show.' },
         media_type: {
@@ -308,7 +313,8 @@ export const messageTools = [
         conversation_id: {
           type: 'string',
           pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
-          description: 'Conversation that holds the file.',
+          description:
+            'Conversation that holds the file. Omit it for a file that you uploaded with basis.',
         },
         file_id: {
           type: 'string',
@@ -316,7 +322,7 @@ export const messageTools = [
           description: 'upl_ ID of the file.',
         },
       },
-      required: ['conversation_id', 'file_id'],
+      required: ['file_id'],
     },
   },
   {

@@ -120,10 +120,14 @@ export class Desk {
     };
   }
 
-  /** One decision or sheet by ID or number, shown on screen. */
+  /**
+   * One decision or sheet by ID or number, shown on screen. A sheet that is only a basis is read
+   * to answer what the user asks and shows beside its question, never on its own.
+   */
   read(folder: string, id: string, offset = 0): object {
     const found = this.find(folder, id);
     if ('question' in found) return this.show(folder, this.calls.of(folder), found.question);
+    if (found.sheet.basis) return sheetOf(found.sheet, offset);
     const focus = this.focus(folder, this.calls.of(folder), found.sheet.id);
     this.ports.present(folder, [found.sheet.id], focus);
     return sheetOf(found.sheet, offset);
@@ -134,6 +138,8 @@ export class Desk {
     // The decisions of a series share a number: it means the one that was last shown under it.
     const found = this.find(folder, this.calls.of(folder).numbers.get(id) ?? id);
     if ('sheet' in found) {
+      if (found.sheet.basis)
+        throw new InputError('This sheet is what a question rests on. Answer the question.');
       const { number, id: sheet } = found.sheet;
       this.ports.documents.finish(folder, { id: sheet });
       return { seen: number ?? sheet };
@@ -319,7 +325,9 @@ export class Desk {
   }
 
   private sheets(folder: string, scope?: string): Document[] {
-    return this.ports.documents.list(folder, {}).documents.filter((sheet) => matches(scope, sheet));
+    return this.ports.documents
+      .list(folder, {})
+      .documents.filter((sheet) => !sheet.basis && matches(scope, sheet));
   }
 
   /** A number names what it names on the canvas; of a series the first that waits. */

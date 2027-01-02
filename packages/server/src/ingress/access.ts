@@ -178,7 +178,8 @@ const patterns: readonly [RegExp, Operation][] = [
   // The user and the sender of a document both read and finish it.
   [/^GET \/v1\/documents\/[^/]+$/, 'artifact'],
   [/^POST \/v1\/documents\/[^/]+\/finish$/, 'artifact'],
-  [/^GET \/v1\/files\/[^/]+$/, 'agent'],
+  // The user and the sender of a file both read it.
+  [/^GET \/v1\/files\/[^/]+(\/content)?$/, 'artifact'],
   // The secret in the path is the permission, so every listener takes these without sign-in.
   [/^(GET|POST) \/v1\/file-transfers\/[^/]+$/, 'transfer'],
   [/^GET \/v1\/inbox\/[^/]+$/, 'operator'],

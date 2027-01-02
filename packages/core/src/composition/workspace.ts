@@ -12,6 +12,7 @@ import { Canvas, DocumentRecords, Documents } from '../canvas';
 import { Decisions, type DecisionRow } from '../decision';
 import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
+import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
 import { canvasSubject, decisionLine } from './canvas-subjects';
 import { Desk } from './desk';
@@ -77,6 +78,7 @@ export class Workspace {
       published: (sheet, replaced) =>
         documentPublished(this.inbox(), sheet, replaced, this.canvasOn()),
       release: (folder, ref) => this.canvas.release(folder, ref),
+      named: (folder, principal, id) => namedByDecision(db, folder, principal, id),
       decision: (folder, ref) => decisionLine(db, folder, ref),
       topics: (folder, name) => this.decisions.topics(folder, name),
     });
@@ -94,6 +96,10 @@ export class Workspace {
   /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */
   followPreview(on: () => boolean): void {
     this.canvasOn = on;
+  }
+  /** What decisions and sheets still say, which keeps a file or a sheet that is only a basis. */
+  basisUse(folder: string) {
+    return basisUse(this.db, folder);
   }
   /** Stores an artifact through `put` and tells the canvas of its folder. */
   storeArtifact(record: Artifact, put: () => void): void {

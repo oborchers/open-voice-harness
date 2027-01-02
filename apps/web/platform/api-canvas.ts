@@ -6,6 +6,7 @@ import type {
   DecisionShown,
   Document as Sheet,
   DocumentList,
+  FileDownloadTicket,
 } from '@ovh/core/contracts';
 import { ApiError, failure } from './api-http';
 
@@ -27,6 +28,12 @@ export interface CanvasApi {
   shownDecision(id: string, shown: DecisionShown): Promise<void>;
   /** An artifact that a decision points to, read without opening or marking it. */
   referencedArtifact(id: string): Promise<Artifact>;
+  /** A document that a decision points to, in whatever state it is. */
+  document(id: string): Promise<Sheet>;
+  /** A file of the working folder that a decision or sheet points to: its name and type. */
+  basisFile(id: string): Promise<FileDownloadTicket>;
+  /** The bytes of such a file. */
+  basisBytes(id: string): Promise<Blob>;
   /** Every current document of the working folder, all pages read. */
   documents(): Promise<Sheet[]>;
   /** The user has dealt with this issue. */
@@ -34,6 +41,9 @@ export interface CanvasApi {
 }
 
 type Json = <T>(path: string) => Promise<T>;
+
+/** Where the browser loads the bytes of a file of the working folder. */
+export const basisAddress = (id: string) => `/v1/files/${encodeURIComponent(id)}/content`;
 
 async function refusal(response: Response): Promise<AnswerOutcome> {
   const body = (await response
@@ -86,6 +96,13 @@ export function canvasApi(fetch: typeof globalThis.fetch, json: Json): CanvasApi
       if (!response.ok) throw await failure(response);
     },
     referencedArtifact: (id) => json(`/v1/artifacts/${encodeURIComponent(id)}`),
+    document: (id) => json(`/v1/documents/${encodeURIComponent(id)}`),
+    basisFile: (id) => json(`/v1/files/${encodeURIComponent(id)}`),
+    async basisBytes(id) {
+      const response = await fetch(basisAddress(id), { credentials: 'same-origin' });
+      if (!response.ok) throw await failure(response);
+      return response.blob();
+    },
     async documents() {
       const all: Sheet[] = [];
       let cursor: string | undefined;

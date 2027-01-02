@@ -1,7 +1,8 @@
 import { parseFileLookup, parseFileUpload } from '@ovh/core';
 import { revoked, ServiceUnavailable } from './api-errors';
 import { attachmentResponse } from './conversation-input-api';
-import { clientSender, type RequestIdentity } from './credentials';
+import { clientSender, principal, type RequestIdentity } from './credentials';
+import { ownPage } from './desk-call';
 import { fileMissing, transferPath, type ClientFiles } from './file-client';
 import { withKey } from './message-api';
 import { readBytes, readJson } from './request-json';
@@ -13,22 +14,42 @@ const unknownAddress = () =>
 
 function route(request: Request) {
   const { pathname, searchParams } = new URL(request.url);
-  const match = /^\/v1\/files(?:\/([^/]+))?$/.exec(pathname);
+  const match = /^\/v1\/files(?:\/([^/]+)(\/content)?)?$/.exec(pathname);
   if (!match || request.method !== (match[1] ? 'GET' : 'POST')) return;
-  return { file: match[1], conversation: searchParams.get('conversation_id') };
+  const conversation = searchParams.get('conversation_id');
+  return { file: match[1], bytes: !!match[2], conversation };
 }
 
-/** The two routes by which a sender with its own credential gets an address for bytes. */
-export function fileApi(files?: ClientFiles) {
+/** The user reads every basis file, a sender its own. */
+function asReader(request: Request, identity: RequestIdentity, user: () => boolean) {
+  const call = { request, identity, url: new URL(request.url), valid: () => true, isUser: user };
+  return ownPage(call) ? undefined : principal(identity);
+}
+
+/**
+ * The routes by which a sender with its own credential gets an address for bytes, and by which
+ * the user looks at a basis file.
+ */
+export function fileApi(files: ClientFiles | undefined, isUser: (request: Request) => boolean) {
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) => {
     const found = route(request);
     if (!found) return;
     if (!files) throw new ServiceUnavailable('Files unavailable');
     const host = request.headers.get('host')!;
     if (found.file) {
-      const lookup = { conversation_id: found.conversation, file_id: found.file };
-      const ticket = files.download(parseFileLookup(lookup), host);
-      return ticket ? answer(ticket) : answer({ error: fileMissing }, 404);
+      const { file, conversation } = found;
+      const lookup = parseFileLookup({
+        file_id: file,
+        ...(conversation === null ? {} : { conversation_id: conversation }),
+      });
+      const as = asReader(request, identity, () => isUser(request));
+      const result = found.bytes
+        ? files.read(lookup.file_id, as)
+        : files.download(lookup, host, as);
+      if (!result) return answer({ error: fileMissing }, 404);
+      return 'bytes' in result
+        ? attachmentResponse(result.attachment, result.bytes)
+        : answer(result);
     }
     const body = withKey(await readJson(request), request.headers.get('idempotency-key') ?? '');
     if (!valid()) return revoked();

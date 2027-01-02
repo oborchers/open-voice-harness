@@ -10,6 +10,13 @@
 - An approval whose text is open on a visible screen needs no reading aloud. Otherwise the voice reads it first. A sent answer cannot be taken back.
 - API: new `POST /v1/decisions/{id}/shown` for a screen, `ref` and `reason` on `canvas.present`, and `number` on a decision.
 
+### Files and sheets beside a question
+
+- With the canvas preview on, a question shows what it rests on: PDF, picture and HTML page right on the card, any other file with its name and a download. Agents upload such a file for the working folder with `file_upload` and `basis: true`, without a conversation, and name it in `refs`. Only you and that agent read it. See [canvas](docs/canvas.md#what-a-question-rests-on).
+- A sheet that a decision of the same sender names shows beside the question and no longer as a card of its own. `basis: true` on `document_put` keeps it out of the cards from the start.
+- A file that nothing names any more is removed after 30 days.
+- API: `conversation_id` is optional in `FileLookup`, and a file of the working folder has none in `FileUploadTicket` and `FileDownloadTicket`.
+
 ### A calmer canvas
 
 - With "Canvas preview" on and more than five topics, the overview lists the areas and "Other", and only the chosen one shows its topics, at most seven before "n more".

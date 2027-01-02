@@ -334,6 +334,22 @@ test('the screen follows the part that the call stays with, and hears of an open
   expect(heard).toEqual([id]);
 });
 
+test('a sheet that is only a basis is read for its question and never counted', () => {
+  const { put, documents, brief, list, read, answer, presented } = call();
+  const { document } = documents.put(
+    folder,
+    { text: 'Stand plan: hall four.', basis: true },
+    author,
+  );
+  put({ refs: [document.id] });
+  expect(brief().sheets).toBeUndefined();
+  expect(list()).toMatchObject({ sheets: [] });
+  const before = presented.length;
+  expect(read(document.id).text).toContain('hall four');
+  expect(presented).toHaveLength(before);
+  expect(() => answer(document.id)).toThrow('rests on');
+});
+
 test('a number that names no decision is refused', () => {
   const { run, text, read } = call();
   run({ action: 'open', ref: text() }, user);
