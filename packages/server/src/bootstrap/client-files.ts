@@ -55,15 +55,15 @@ function addresses(publicUrl: string | undefined) {
 
 function verify(bytes: Uint8Array, declared: FileUpload): void {
   if (bytes.length !== declared.size)
-    throw new InputError(
-      `File size differs: declared ${declared.size} bytes, received ${bytes.length}`,
+    throw new InvalidInput(
+      `File size differs in field size: declared ${declared.size} bytes, received ${bytes.length}`,
     );
   if (bytesHash(bytes) !== declared.sha256)
-    throw new InputError('File SHA-256 differs from the declared value');
+    throw new InvalidInput('File SHA-256 differs from the declared value in field sha256');
   const { media_type: type } = declared;
   const actual = type.startsWith('image/') ? imageType(Buffer.from(bytes)) : undefined;
   if (type.startsWith('image/') && (actual || recognised.includes(type)) && actual !== type)
-    throw new InputError(`File content is not ${type}`);
+    throw new InvalidInput('File content is not the type in field media_type');
 }
 
 export function clientFiles(
@@ -87,24 +87,22 @@ export function clientFiles(
     if (input.conversation_id) session(input.conversation_id);
     const id = identity.next('upl');
     const { name, media_type, size, sha256 } = input;
-    // The key remembers the ID alone, so a retry after a restart names the same file.
-    const file = store.mutate(
-      `file-upload:${folder}:${JSON.stringify([credential.principal, sender])}`,
-      input.idempotency_key ?? id,
-      JSON.stringify([input.conversation_id, name, media_type, size, sha256]),
-      () => parseId('upl', id),
-    );
-    // A retry keeps the destination of the first call, also after another one was selected.
-    const conversation_id = store.mutate(
-      `file-destination:${folder}`,
-      file,
-      '',
-      () =>
-        input.conversation_id ??
-        conversationOf(
-          senderConversation({ store, folder, current }, credential, 'conversation_id'),
-        ),
-    );
+    const chosen = () =>
+      input.conversation_id ??
+      conversationOf(senderConversation({ store, folder, current }, credential, 'conversation_id'));
+    // A refused choice keeps no key, so the sender can name the conversation and try again.
+    const { file, conversation_id } = store.transaction(() => {
+      // The key remembers the ID alone, so a retry after a restart names the same file.
+      const file = store.mutate(
+        `file-upload:${folder}:${JSON.stringify([credential.principal, sender])}`,
+        input.idempotency_key ?? id,
+        JSON.stringify([input.conversation_id, name, media_type, size, sha256]),
+        () => parseId('upl', id),
+      );
+      // A retry keeps the destination of the first call, also after another one was selected.
+      const destination = `file-destination:${folder}`;
+      return { file, conversation_id: store.mutate(destination, file, '', chosen) };
+    });
     const owner = session(conversation_id);
     // A retry of an upload whose file was deleted since must not restore it.
     if (attachments.deleted(owner, file))

@@ -806,7 +806,8 @@ test('a text or file without a conversation goes where a notice of the same send
     }
     // A retry keeps its first destination, although the choice is ambiguous now.
     expect(await lands('one')).toEqual([own, own]);
-    const named = { ...file('named'), conversation_id: b.conversation.id };
+    // The refused upload kept no key: the same one works once the conversation is named.
+    const named = { ...file('two'), conversation_id: b.conversation.id };
     const ticket = await send<FileUploadTicket>('/v1/files', named);
     expect(ticket.body.conversation_id).toBe(b.conversation.id);
   } finally {

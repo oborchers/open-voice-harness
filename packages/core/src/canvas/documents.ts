@@ -1,5 +1,5 @@
 import {
-  InputError,
+  InvalidInput,
   parseId,
   type Clock,
   type DatabasePort,
@@ -84,7 +84,7 @@ export class Documents {
     const { id, series, edition } = input;
     // A series alone would let a late call end an issue that the caller has not seen.
     if (!id && (series === undefined || edition === undefined))
-      throw new InputError('Name the id, or series and edition');
+      throw new InvalidInput('Name the id, or series and edition');
     const work = () =>
       this.ports.transaction(() => {
         const row = id
@@ -114,9 +114,10 @@ export class Documents {
 
   list(folder: string, query: Omit<DocumentRead, 'id'>, reader: Reader = {}): DocumentList {
     const before = query.cursor === undefined ? Number.MAX_SAFE_INTEGER : Number(query.cursor);
-    if (!Number.isSafeInteger(before) || before < 1) throw new InputError('Invalid cursor');
+    if (!Number.isSafeInteger(before) || before < 1)
+      throw new InvalidInput('Invalid cursor: field cursor must come from an earlier answer');
     if (query.edition !== undefined && query.series === undefined)
-      throw new InputError('edition needs series');
+      throw new InvalidInput('edition needs series');
     return this.ports.transaction(() => {
       const found = this.records.page(folder, {
         series: query.series,

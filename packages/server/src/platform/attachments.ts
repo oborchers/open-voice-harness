@@ -12,7 +12,7 @@ import {
   statSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InputError, InvalidInput, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentId,
   AttachmentAvailability,
@@ -81,14 +81,14 @@ export class AttachmentFiles implements ConversationAttachments {
   }
   upload(session: SessionId, input: AttachmentUpload): ConversationAttachment {
     if (!this.policy.mediaTypes!.includes(input.mediaType))
-      throw new InputError('Attachment media type is not allowed');
+      throw new InvalidInput('Attachment media type is not allowed');
     if (input.data.length > Math.ceil(this.policy.maxBytes! / 3) * 4)
-      throw new InputError('Attachment exceeds profile byte limit');
+      throw new InvalidInput('Attachment exceeds profile byte limit');
     const bytes = Buffer.from(input.data, 'base64');
     if (!bytes.length || bytes.toString('base64') !== input.data)
-      throw new InputError('Invalid attachment base64');
+      throw new InvalidInput('Invalid attachment base64');
     if (bytes.length > this.policy.maxBytes!)
-      throw new InputError('Attachment exceeds profile byte limit');
+      throw new InvalidInput('Attachment exceeds profile byte limit');
     return this.keep(session, parseId('upl', identity.next('upl')), input, bytes);
   }
   /**

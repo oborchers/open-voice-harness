@@ -156,7 +156,7 @@ test('a wrong size, hash or type leaves nothing on disk, and the same address ta
   const url = image.upload_url;
   expect(await error(await send(url, png.subarray(1)))).toEqual([
     400,
-    `File size differs: declared ${png.length} bytes, received ${png.length - 1}`,
+    `File size differs in field size: declared ${png.length} bytes, received ${png.length - 1}`,
   ]);
   const longer = Buffer.concat([png, Buffer.from('x')]);
   const tooLarge = [413, `File is larger than the declared ${png.length} bytes`];
@@ -167,7 +167,7 @@ test('a wrong size, hash or type leaves nothing on disk, and the same address ta
   other[20] = other[20]! ^ 1;
   expect(await error(await send(url, other))).toEqual([
     400,
-    'File SHA-256 differs from the declared value',
+    'File SHA-256 differs from the declared value in field sha256',
   ]);
   for (const [bytes, type] of [
     [png, 'image/jpeg'],
@@ -176,7 +176,7 @@ test('a wrong size, hash or type leaves nothing on disk, and the same address ta
     const wrong = await ticket(s, declare(conversation, bytes, type));
     expect(await error(await send(wrong.upload_url, bytes))).toEqual([
       400,
-      `File content is not ${type}`,
+      'File content is not the type in field media_type',
     ]);
   }
   expect(s.stored(conversation)).toEqual([]);

@@ -141,7 +141,7 @@ function searchCursor(value: string | null) {
     !Number.isSafeInteger(ordinal) ||
     !Number.isSafeInteger(sequence)
   )
-    throw new InputError('Invalid search cursor');
+    throw new InvalidInput('Invalid search cursor: field cursor must come from an earlier answer');
   return { ordinal: ordinal!, sequence: sequence! };
 }
 
