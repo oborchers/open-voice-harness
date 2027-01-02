@@ -4,7 +4,9 @@ import { BenchContent } from './bench-content';
 import { benchEntries, raiseOnPress, WindowFoot, WindowHead } from './bench-chrome';
 import { placeStyle, zoneRects } from './bench-geometry';
 import { CardMenu } from './card-menu';
+import { Divider } from './divider';
 import type { Bench, BenchWindow } from './use-bench';
+import { Writer } from './writer';
 
 interface ThingProps {
   ports: Ports;
@@ -13,15 +15,40 @@ interface ThingProps {
   inCall: boolean;
 }
 
+/** What a thing holds: the text that is written in a field, everything else to read. */
+function Content({ ports, bench, window, inCall }: ThingProps) {
+  const { ref } = window;
+  const { desk } = bench;
+  const text = desk.texts.get(ref);
+  if (text && desk.writing === ref)
+    return (
+      <Writer
+        key={ref}
+        ports={ports}
+        artifact={text}
+        focus={desk.focus === ref}
+        focused={desk.focused}
+      />
+    );
+  return (
+    <section className="bench-content" onDoubleClick={text ? () => desk.write(ref) : undefined}>
+      <BenchContent ports={ports} id={ref} inCall={inCall} />
+    </section>
+  );
+}
+
 /** A thing that lies there by itself: its number and name, and what it holds. */
-function Thing({ ports, bench, window, inCall }: ThingProps) {
-  const { item, title, topic, ref, rect, z, zoom } = window;
+function Thing(props: ThingProps) {
+  const { bench, window } = props;
+  const { item, title, topic, ref, rect, z, zoom, hidden } = window;
   return (
     <article
       aria-label={title}
       className="bench-piece"
       data-pinned=""
       data-thing={item}
+      data-writing={bench.desk.writing === ref || undefined}
+      hidden={hidden}
       style={{ ...placeStyle(rect), zIndex: z + 1 }}
       onPointerDownCapture={raiseOnPress({ bench, window })}
     >
@@ -31,9 +58,7 @@ function Thing({ ports, bench, window, inCall }: ThingProps) {
         {topic && <span className="truncate text-sm text-muted">{topic}</span>}
       </WindowHead>
       <div className="bench-body" style={zoom === 100 ? undefined : { zoom: zoom / 100 }}>
-        <section className="bench-content">
-          <BenchContent ports={ports} id={ref} inCall={inCall} />
-        </section>
+        <Content {...props} />
       </div>
       <WindowFoot bench={bench} window={window} />
     </article>
@@ -89,6 +114,7 @@ export function BenchThings({
         <Thing key={window.key} {...{ ports, bench, window, inCall }} />
       ))}
       <Zone bench={bench} />
+      {bench.desk.feedback && <Divider desk={bench.desk} />}
     </>
   );
 }

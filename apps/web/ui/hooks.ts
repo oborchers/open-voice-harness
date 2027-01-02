@@ -85,6 +85,8 @@ function folderChanged(client: QueryClient, event: FolderEvent) {
   if (type === 'decision.changed') refresh(client, 'decisions');
   // An answered question leaves the workbench without a command.
   if (type === 'canvas.changed' || type === 'decision.changed') refresh(client, 'canvas-places');
+  // A text on the canvas may belong to a conversation whose events this screen does not get.
+  if (type === 'canvas.changed') refresh(client, 'texts');
   // A sheet shows the state of the decisions that it names.
   if (type === 'decision.changed' || type === 'document.changed') refresh(client, 'documents');
 }

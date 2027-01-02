@@ -1351,6 +1351,10 @@ export interface ArtifactData {
     range?: ArtifactRange1;
   };
   /**
+   * The things that this text is about, such as for feedback. Absent for any other text.
+   */
+  about?: ArtifactSubject[];
+  /**
    * The last version that another sender wrote. The inbox shows it as unread until the user or the model has it. Changes by the user or the model keep it.
    */
   received?: {
@@ -1391,6 +1395,22 @@ export interface ArtifactRange {
 export interface ArtifactRange1 {
   start: number;
   end: number;
+}
+/**
+ * One thing that a text is about.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactSubject".
+ */
+export interface ArtifactSubject {
+  /**
+   * What it is, as the canvas names it: a dec_, doc_, art_ or upl_ ID, or a series as key#edition.
+   */
+  ref: string;
+  /**
+   * Its version when the text was started. Absent for what has no versions, such as a file.
+   */
+  revision?: number;
 }
 /**
  * Local MCP evidence. HTTP failures include request methods, a session ID hash and a redacted response excerpt. No endpoints, headers, raw session identifiers or credentials. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.
@@ -6794,6 +6814,21 @@ export interface ConversationArtifacts {
   artifacts: ArtifactSummary[];
 }
 /**
+ * A text that the user starts to write.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactNew".
+ */
+export interface ArtifactNew {
+  title: string;
+  text: string;
+  topic?: Topic;
+  /**
+   * What the text is about, named as the canvas names it.
+   */
+  about?: string[];
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactEdit".
  */
@@ -7005,7 +7040,19 @@ export interface ArtifactDeleted {
  * via the `definition` "ArtifactAction".
  */
 export interface ArtifactAction {
-  action: "open" | "close" | "undo" | "seen";
+  action: "open" | "close" | "undo" | "seen" | "write" | "about";
+  /**
+   * For write: the whole text as the user has it now.
+   */
+  text?: string;
+  /**
+   * For write: the text that the user started from. What others changed since then stays, and where both changed the same line the user's words count.
+   */
+  base?: string;
+  /**
+   * For about: what the text is about from now on, beside what it already names.
+   */
+  about?: string[];
   /**
    * Required for undo, the revision whose last change to take back, and for seen, the revision that was in sight.
    */

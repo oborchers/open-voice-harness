@@ -7,6 +7,8 @@ import { Controls, type Panel } from './answers';
 import { Basis, hasBasis, Head, Reason } from './card';
 import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
+import { useFeedback, type GiveFeedback } from './desk';
+import { tileId } from './tiles';
 import { inSeries, laterTimes, neighbours, questionSize, referenced } from './model';
 import { useLay } from './parts';
 import { useUnshown } from './refs';
@@ -217,13 +219,23 @@ export function partEntries({
   ];
 }
 
+/** Feedback on an open question, where there is a workbench to write it on. */
+function feedbackEntry(decision: Decision, give: GiveFeedback | undefined): MenuEntry[] {
+  if (!give) return [];
+  const { question, topic } = decision.content;
+  return [{ label: 'Give feedback', run: () => give(tileId(decision), question, topic) }];
+}
+
 /** What is rarely wanted: the other ways to not answer, and what to look at. */
-function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
+function menu(
+  props: DetailProps & Version & Acting,
+  give: GiveFeedback | undefined,
+): MenuEntry[][] {
   const { shown, busy, send, setPanel } = props;
   const open = shown.state === 'open' || shown.state === 'clarifying';
   const later = [...laterTimes(Date.now()), { label: 'Without a time', until: undefined }];
   return [
-    open ? [{ label: 'Ask back', run: () => setPanel('ask') }] : [],
+    open ? [{ label: 'Ask back', run: () => setPanel('ask') }, ...feedbackEntry(shown, give)] : [],
     open
       ? later.map(({ label, until }) => ({
           // A weekday keeps its capital letter.
@@ -242,6 +254,7 @@ export function Detail(props: DetailProps) {
   const version = useShownVersion(decision);
   const { shown } = version;
   const laid = !!useLay();
+  const feedback = useFeedback();
   const unseen = useUnseen(shown);
   // What is reported is what stands on the card, not a newer version that waits for its key.
   useShownReport(ports, shown, !props.away && !unseen.hidden);
@@ -260,7 +273,7 @@ export function Detail(props: DetailProps) {
   const brought = unseen.revealed && !unseen.hidden;
   const acting = { ...props, ...version, send, busy, panel, setPanel, unshown, brought, laid };
   const head = (
-    <CardMenu groups={menu(acting)}>
+    <CardMenu groups={menu(acting, feedback)}>
       <Head decision={shown} series={inSeries(all, decision)} now={now} heading={heading} />
     </CardMenu>
   );

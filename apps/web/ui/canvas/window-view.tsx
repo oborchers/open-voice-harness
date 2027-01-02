@@ -1,6 +1,7 @@
 import { PanelsTopLeft } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CardMenu } from './card-menu';
+import { useFeedback } from './desk';
 import type { Carry } from './use-carry';
 import { cn } from '../cn';
 import type { Ports } from '../hooks';
@@ -175,10 +176,13 @@ function Basis({ ports, tile }: Pick<WindowViewProps, 'ports' | 'tile'>) {
 export function WindowView(props: WindowViewProps) {
   const { ports, tile, rect, signed, zoom, gone, open, lay, lying } = props;
   const { moved, onPointerDown, clicked } = useWindowDrag(props);
+  const feedback = useFeedback();
+  const ask = () => feedback!(tile.id, tile.title, tile.topic);
   const menu = [
     [
       { label: 'Open', run: open },
       { label: 'Add to workbench', run: lay },
+      ...(feedback ? [{ label: 'Give feedback', run: ask }] : []),
     ],
   ];
   const { x, y, w: width, h: height } = rect;

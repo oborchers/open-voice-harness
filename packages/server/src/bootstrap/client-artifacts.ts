@@ -3,6 +3,7 @@ import { InvalidInput, parseId, textPage } from '@ovh/core/contracts';
 import type {
   Artifact,
   ArtifactCreate,
+  ArtifactNew,
   ArtifactOpen,
   ArtifactOpened,
   ArtifactRefusal,
@@ -41,6 +42,23 @@ function show(
     ...(step !== undefined && !problem && { step }),
     ...problem,
   };
+}
+
+/** A text of the user's own, in the conversation of the running call, else the selected one. */
+function userText(
+  options: ClientArtifactOptions,
+  { title, text, topic, about }: ArtifactNew,
+): Artifact {
+  const { store, folder } = options;
+  const session = store.workspace.callSession(folder) ?? options.current();
+  return store.artifacts.create(session, {
+    id: parseId('art', identity.next('art')),
+    title,
+    text,
+    ...(topic ? { topic } : {}),
+    ...(about && { about: store.workspace.subjects(folder, about) }),
+    changedBy: { kind: 'user' },
+  });
 }
 
 /** Texts that other senders put on screen or change. The revision rule is the model's own. */
@@ -126,6 +144,7 @@ export function clientArtifacts(options: ClientArtifactOptions): ClientArtifacts
     return { text: page, nextOffset: end < source.length ? end : null };
   }
 
+  const start = (input: ArtifactNew) => userText(options, input);
   const open = (id: string, wanted: ArtifactOpen) => show(store, read(id), wanted);
-  return { create, read, document, change, open, remove };
+  return { create, read, document, change, start, open, remove };
 }

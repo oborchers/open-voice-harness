@@ -284,6 +284,8 @@ export function ArtifactFile(data: unknown): data is import('../contracts/genera
 export function ArtifactSummary(data: unknown): data is import('../contracts/generated').ArtifactSummary;
 export function ConversationArtifacts(data: unknown): data is import('../contracts/generated').ConversationArtifacts;
 export function ArtifactData(data: unknown): data is import('../contracts/generated').ArtifactData;
+export function ArtifactSubject(data: unknown): data is import('../contracts/generated').ArtifactSubject;
+export function ArtifactNew(data: unknown): data is import('../contracts/generated').ArtifactNew;
 export function ArtifactRange(data: unknown): data is import('../contracts/generated').ArtifactRange;
 export function ArtifactEdit(data: unknown): data is import('../contracts/generated').ArtifactEdit;
 export function ArtifactCreate(data: unknown): data is import('../contracts/generated').ArtifactCreate;

@@ -1,4 +1,4 @@
-import type { DatabasePort, DecisionId, DecisionState } from '../contracts';
+import type { ArtifactSubject, DatabasePort, DecisionId, DecisionState } from '../contracts';
 import type { CanvasSubject } from '../canvas';
 
 const windows: Record<string, string> = { inbox: 'Inbox', sessions: 'Sessions' };
@@ -61,6 +61,22 @@ const series = `SELECT json_extract(value,'$.content.series.title') AS title, se
   FROM decisions LEFT JOIN (SELECT json_extract(value,'$.content') AS named FROM decisions
     WHERE ${ofSeries} AND json_type(value,'$.content.topic')='text' ORDER BY rowid LIMIT 1) AS placing
   WHERE ${ofSeries} ORDER BY updated_at DESC LIMIT 1`;
+
+const revisions = {
+  art_: `SELECT json_extract(r.value,'$.data.revision') AS revision
+    FROM records r JOIN sessions s ON s.id=r.session_id WHERE s.folder=? AND r.id=?`,
+  dec_: 'SELECT revision FROM decisions WHERE folder=? AND id=?',
+  doc_: 'SELECT revision FROM documents WHERE folder=? AND id=?',
+} as const;
+
+/** Names things with the version that they have now, where they have versions. */
+export function subjects(db: DatabasePort, folder: string, refs: string[]): ArtifactSubject[] {
+  return refs.map((ref) => {
+    const sql = revisions[ref.slice(0, 4) as keyof typeof revisions];
+    const row = sql && (db.query(sql).get(folder, ref) as { revision: number } | null);
+    return { ref, ...(row && { revision: row.revision }) };
+  });
+}
 
 /** The topics of decisions and sheets with their areas, in the order in which they were made. */
 export function folderTopics(db: DatabasePort, folder: string) {

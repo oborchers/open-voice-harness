@@ -16,6 +16,9 @@ export const wanted: Record<Role, Size> = {
   added: { w: 2800, h: 3600 },
 };
 
+/** A text that is written in gets a calm line and room to go on. */
+export const writing: Size = { w: 3800, h: 4600 };
+
 /** The smallest free place that one more window takes. */
 export const single: Size = { w: 1500, h: 1500 };
 

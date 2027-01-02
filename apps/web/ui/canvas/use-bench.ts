@@ -3,6 +3,7 @@ import type { CanvasCommand, CanvasItem, CanvasPart, CanvasResult } from '@ovh/c
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Ports } from '../hooks';
+import type { Desk } from './desk';
 import type { Point, Rect, Zone } from './bench-geometry';
 
 const benchKey = ['canvas-places', 'bench'] as const;
@@ -21,6 +22,8 @@ export interface BenchWindow {
   zoom: number;
   /** The sender that last placed or changed it. */
   by?: string | undefined;
+  /** Out of sight while feedback takes the surface. */
+  hidden?: boolean | undefined;
 }
 
 /** A part that was taken off, which "Bring back" lays there again. */
@@ -200,4 +203,5 @@ export function useBench(ports: Ports, enabled: boolean) {
     },
   };
 }
-export type Bench = ReturnType<typeof useBench>;
+/** The workbench with the writing on it. */
+export type Bench = ReturnType<typeof useBench> & { desk: Desk };

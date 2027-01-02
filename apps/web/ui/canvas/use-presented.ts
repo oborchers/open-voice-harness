@@ -51,8 +51,11 @@ export function useFollowCall(
   const client = useQueryClient();
   const presented = usePresented();
   const handled = useRef<number>(undefined);
+  // A text that was started while the canvas was out of sight takes nobody there later.
+  const before = useRef(presented?.ref.startsWith('art_') ? presented.seq : undefined);
   useEffect(() => {
     if (!follow || !presented || presented.followed || handled.current === presented.seq) return;
+    if (before.current === presented.seq) return;
     handled.current = presented.seq;
     if (!typing() && !dragging()) follow(presented);
     if (shows) client.setQueryData<Presented>(presentedKey, { ...presented, followed: true });

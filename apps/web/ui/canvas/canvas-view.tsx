@@ -14,10 +14,12 @@ import { Stage } from './stage';
 import { withTexts } from './scope';
 import { tileId, tilesOf, type Tile } from './tiles';
 import { travel, useUndoKey, type ToBench, type Travel } from './travel';
-import { useBench, type Bench } from './use-bench';
+import { FeedbackContext } from './desk';
+import type { Bench } from './use-bench';
+import { useDeskBench } from './use-desk';
 import { Carried, useCarry } from './use-carry';
 import type { Answers } from './use-decisions';
-import { useFar, type Spot } from './use-far';
+import { useFar, type Far, type Spot } from './use-far';
 import { usePinch } from './use-pinch';
 import { usePreloaded } from './use-preloaded';
 import { usePlaces } from './use-places';
@@ -97,9 +99,32 @@ function toBench({ narrow, answers }: CanvasViewProps, bench: Bench): ToBench | 
   return { shown, show, lay: (ref) => void bench.lay(ref), question, empty };
 }
 
+/** What the feedback is about, and the way out of it. */
+function FeedbackBar({ desk, windows }: { desk: Bench['desk']; windows: Bench['windows'] }) {
+  const names = desk.feedback!.about.map(
+    (ref) => windows.find((window) => window.ref === ref)?.title ?? 'a question',
+  );
+  return (
+    <p role="status" className="ml-auto flex min-w-0 items-center gap-3 text-sm">
+      <span className="truncate">Feedback on {names.join(' and ')}</span>
+      <Button size="sm" onClick={desk.done}>
+        Done
+      </Button>
+    </p>
+  );
+}
+
 /** What was just done on the workbench, with the way back beside it. */
 function Done({ bench, at }: { bench: Bench; at: string }) {
-  if (at !== 'bench' || !bench.done) return null;
+  if (at !== 'bench') return null;
+  if (bench.desk.failed)
+    return (
+      <p role="alert" className="ml-auto truncate text-sm text-warn">
+        {bench.desk.failed}
+      </p>
+    );
+  if (bench.desk.feedback) return <FeedbackBar desk={bench.desk} windows={bench.windows} />;
+  if (!bench.done) return null;
   return (
     <p role="status" className="ml-auto flex min-w-0 items-center gap-3 text-sm">
       <span className="truncate">{bench.done}</span>
@@ -120,8 +145,19 @@ const cardOf = (stack: Stack, ref: string | undefined) =>
   stack.all.find((one) => tileId(one) === ref)?.id;
 
 /** The windows of the overview that lie on the workbench too, and how a window gets there. */
-function useBenchOf(props: CanvasViewProps, stack: Stack, root: RefObject<HTMLElement | null>) {
-  const bench = useBench(props.ports, props.signedIn && !props.narrow);
+function useBenchOf(
+  props: CanvasViewProps,
+  stack: Stack,
+  root: RefObject<HTMLElement | null>,
+  far: Far,
+) {
+  const { show } = props.answers.bench;
+  const onto = () => {
+    stack.list(false);
+    far.ride(undefined);
+    show(true);
+  };
+  const bench = useDeskBench(props.ports, props.signedIn && !props.narrow, onto);
   const lying = new Set(bench.windows.filter(({ part }) => !part).map(({ ref }) => ref));
   const to = toBench(props, bench);
   return { bench, lying, to: to && { ...to, question: cardOf(stack, bench.question) }, root };
@@ -170,26 +206,32 @@ function Header(
   );
 }
 
+const menuOpen = (root: HTMLElement | null) => !!root?.ownerDocument.querySelector('[role="menu"]');
+
 /** What waits for the user, one card at a time, or all of it from afar. */
 export function CanvasView(props: CanvasViewProps) {
   const { ports, answers, narrow, signedIn, inCall, status, bar } = props;
   const stack = useStack(ports, answers, signedIn);
   const { places, tiles, far, shown, there } = useWorld(props, stack);
   const canvas = useFittedCanvas();
-  const surface = useBenchOf(props, stack, canvas);
+  const surface = useBenchOf(props, stack, canvas, far);
   const { bench, lying } = surface;
   const travelling = travel({ stack, far, bench: surface.to, shown, there });
   const carried = useCarried(props, surface, far.element, travelling);
-  const { follow } = stack;
+  const { follow, list: stackList } = stack;
   const { ride } = far;
   const { show } = answers.bench;
   const following = useCallback(
     ({ ref, only }: Presented) => {
-      follow(ref, only);
-      show(false);
+      // A text that the call has just started lies on the workbench, which a phone does not have.
+      const text = ref.startsWith('art_');
+      if (text && (narrow || menuOpen(canvas.current))) return;
+      if (text) stackList(false);
+      else follow(ref, only);
+      show(text);
       ride(undefined);
     },
-    [follow, show, ride],
+    [canvas, narrow, stackList, follow, show, ride],
   );
   useFollowCall(inCall ? following : undefined, true);
   useLayer(() => stack.list(false), stack.listed);
@@ -199,47 +241,49 @@ export function CanvasView(props: CanvasViewProps) {
   const counter = <Counter stack={stack} above={!narrow} />;
   const work = <WorkThrough {...{ far, stack }} travel={travelling} />;
   return (
-    <div
-      ref={canvas}
-      className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink"
-    >
-      <Header {...props} {...{ stack, travelling, counter, work, bench }} />
-      {status}
-      <div className="flex min-h-0 flex-1">
-        {!narrow && (
-          <div className="w-60 shrink-0 overflow-y-auto overscroll-contain border-r border-line">
-            <OverviewLines
-              value={withTexts(
-                stack.overview,
-                tiles.filter((tile) => tile.kind === 'text'),
-              )}
-              total={stack.total}
-              scope={stack.scope}
-              choose={travelling.choose}
+    <FeedbackContext value={narrow ? undefined : bench.desk.giveFeedback}>
+      <div
+        ref={canvas}
+        className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink"
+      >
+        <Header {...props} {...{ stack, travelling, counter, work, bench }} />
+        {status}
+        <div className="flex min-h-0 flex-1">
+          {!narrow && (
+            <div className="w-60 shrink-0 overflow-y-auto overscroll-contain border-r border-line">
+              <OverviewLines
+                value={withTexts(
+                  stack.overview,
+                  tiles.filter((tile) => tile.kind === 'text'),
+                )}
+                total={stack.total}
+                scope={stack.scope}
+                choose={travelling.choose}
+              />
+            </div>
+          )}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <Stage
+              {...{ ports, answers, stack, narrow, inCall, counter, far, bench }}
+              field={
+                narrow ? null : (
+                  <Field
+                    {...{ ports, far, tiles }}
+                    look={(area) => travelling.choose(area === undefined ? {} : { area })}
+                    open={travelling.card}
+                    swap={places.swap}
+                    carry={carried.carry}
+                    lay={(ref, title) => void bench.lay(ref, undefined, title)}
+                    lying={lying}
+                  />
+                )
+              }
             />
           </div>
-        )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Stage
-            {...{ ports, answers, stack, narrow, inCall, counter, far, bench }}
-            field={
-              narrow ? null : (
-                <Field
-                  {...{ ports, far, tiles }}
-                  look={(area) => travelling.choose(area === undefined ? {} : { area })}
-                  open={travelling.card}
-                  swap={places.swap}
-                  carry={carried.carry}
-                  lay={(ref, title) => void bench.lay(ref, undefined, title)}
-                  lying={lying}
-                />
-              )
-            }
-          />
         </div>
+        <CanvasBar {...bar} />
+        <Carried held={carried.held} box={carried.box} />
       </div>
-      <CanvasBar {...bar} />
-      <Carried held={carried.held} box={carried.box} />
-    </div>
+    </FeedbackContext>
   );
 }

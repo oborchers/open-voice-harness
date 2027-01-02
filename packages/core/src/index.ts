@@ -154,6 +154,7 @@ export { OperatorInbox } from './inbox';
 export { parseInboxReadChange, parseInboxSeenReport, parseArtifactAction } from './validation';
 export {
   parseArtifactCreate,
+  parseArtifactNew,
   parseArtifactChange,
   parseArtifactLookup,
   parseArtifactOpen,
