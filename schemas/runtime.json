@@ -12891,9 +12891,10 @@
             "undo",
             "redo",
             "send",
-            "withdraw"
+            "withdraw",
+            "assign"
           ],
-          "description": "What to do. No action answers, approves or deletes anything. Only send hands something on."
+          "description": "What to do. No action answers, approves or deletes anything. Only send hands something on. assign files a thing under a topic, or a topic elsewhere."
         },
         "item": {
           "$ref": "#/$defs/CanvasItemRef",
@@ -12918,6 +12919,20 @@
           "description": "With group: name of the set that the items form. With ungroup: the set to dissolve. Omit otherwise.",
           "minLength": 1,
           "maxLength": 80
+        },
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "With assign: the topic that item goes to, a name in use or a new one. With from: the new name of that topic, or the topic that it becomes one with. Omit otherwise, and to only change the area of a topic."
+        },
+        "from": {
+          "$ref": "#/$defs/Topic",
+          "description": "With assign: the topic to rename, join with another or move to an area, as list names it. What is sent later under this name lands there too. Omit when item names what to file."
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "With assign: the area that the topic belongs to, such as Private. Omit to keep it and for other actions."
         },
         "to": {
           "type": "string",
@@ -13396,6 +13411,10 @@
           "$ref": "#/$defs/CanvasCounts"
         },
         "order": { "$ref": "#/$defs/Order", "description": "With send and withdraw: the order." },
+        "hint": {
+          "type": "string",
+          "description": "With assign and undo: why a correction of the user stays as it is. Absent otherwise."
+        },
         "recipients": {
           "type": "array",
           "items": { "$ref": "#/$defs/Recipient" },
@@ -13942,7 +13961,10 @@
           "items": { "$ref": "#/$defs/DecisionSimilar" },
           "description": "At most three, only on a new decision: close ones that are open or were answered in the last seven days. Nothing is merged or refused."
         },
-        "hint": { "type": "string", "description": "What you can do about the similar ones." },
+        "hint": {
+          "type": "string",
+          "description": "What you can do about the similar ones, and where the decision was filed if that differs from what you said. Never an error."
+        },
         "topics": {
           "type": "array",
           "items": { "$ref": "#/$defs/DecisionTopic" },
@@ -14470,6 +14492,10 @@
             "$ref": "#/$defs/DecisionTopic"
           },
           "description": "At most ten topics in use in the working folder, the closest name first."
+        },
+        "hint": {
+          "type": "string",
+          "description": "Where the sheet was filed, if that differs from what you said. Never an error."
         }
       },
       "required": ["document", "topics"]
@@ -16230,7 +16256,7 @@
   "x-canvas-tools": {
     "canvas": {
       "input": "CanvasCommand",
-      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves or deletes anything, and only send hands something on: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored. send gives items with text to the recipient named in to; list names the recipients, and an item says under sent where it went and whether it arrived. withdraw takes an order back before it was fetched. With class bench the command acts on the workbench, one free surface of the working folder beside the topics: open lays any item there, and for a question also its parts, which list names with part and, for options, their letter; close only clears it from there. At most one question lies on it. There open, close, move, resize, tile, raise, lower, zoom, tidy, undo and redo work, and places are 9600 wide and 5400 high."
+      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves or deletes anything, and only send hands something on: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored. assign corrects where something belongs, on the word of the user: item with topic files one thing under another topic, from with topic renames a topic or joins it with another, and from with area moves it to another area. It stays so when the sender sends again, and undo takes it back; a correction of the user goes before yours. send gives items with text to the recipient named in to; list names the recipients, and an item says under sent where it went and whether it arrived. withdraw takes an order back before it was fetched. With class bench the command acts on the workbench, one free surface of the working folder beside the topics: open lays any item there, and for a question also its parts, which list names with part and, for options, their letter; close only clears it from there. At most one question lies on it. There open, close, move, resize, tile, raise, lower, zoom, tidy, undo and redo work, and places are 9600 wide and 5400 high."
     }
   },
   "x-message-tools": {

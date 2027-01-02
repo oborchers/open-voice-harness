@@ -75,10 +75,8 @@ export class Workspace {
       announce: (folder, type, refs) => void this.announce(folder, type, refs, {}),
       record: (id) => kernel.record(id),
       number: (folder, ref) => this.canvas.number(folder, ref),
-      topics: (folder) => [
-        ...recordTopics(db, folder).map((topic) => ({ topic })),
-        ...documentRecords.topics(folder),
-      ],
+      topics: (folder) => this.carriedTopics(folder, documentRecords),
+      filed: (folder, key, sent) => this.canvas.filed(folder, key, sent),
       saved: (prior, next) => this.decisionSaved(prior, next),
       describe: (folder, ref) =>
         orderThing(
@@ -106,6 +104,7 @@ export class Workspace {
       named: (folder, principal, id) => namedByDecision(db, folder, principal, id),
       decision: (folder, ref) => decisionLine(db, folder, ref),
       topics: (folder, name) => this.decisions.topics(folder, name),
+      filed: (folder, key, sent) => this.canvas.filed(folder, key, sent),
     });
     this.desk = new Desk({
       db,
@@ -117,6 +116,14 @@ export class Workspace {
       present: (folder, refs, data) =>
         void this.announce(folder, 'canvas.present', refs, data as unknown as JsonValue),
     });
+  }
+  /** Topics that things beside decisions carry, and those that things were filed under. */
+  private carriedTopics(folder: string, documents: DocumentRecords) {
+    return [
+      ...recordTopics(this.db, folder).map((topic) => ({ topic })),
+      ...documents.topics(folder),
+      ...this.canvas.filedTopics(folder),
+    ];
   }
   /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */
   followPreview(on: () => boolean): void {

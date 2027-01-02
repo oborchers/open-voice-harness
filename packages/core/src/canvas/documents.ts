@@ -1,6 +1,8 @@
 import {
+  correction,
   InvalidInput,
   parseId,
+  refiled,
   type Clock,
   type DatabasePort,
   type DecisionTopic,
@@ -11,6 +13,7 @@ import {
   type DocumentPut,
   type DocumentPutResult,
   type DocumentRead,
+  type Filed,
   type Identity,
 } from '../contracts';
 import { stable, type Author, type Reader } from '../decision';
@@ -41,6 +44,8 @@ export interface DocumentPorts {
   decision(folder: string, ref: string): Omit<DocumentDecision, 'ref'> | undefined;
   /** The topics in use in the working folder, the closest name first. */
   topics(folder: string, name: string): DecisionTopic[];
+  /** The topic and area of a thing as filed by hand, given what its sender says. */
+  filed(folder: string, key: string, sent: Filed): Filed;
 }
 
 /** A new issue and who published it. */
@@ -166,7 +171,9 @@ export class Documents {
     const row = prior
       ? this.revise(prior, value)
       : this.publish(folder, { id, series, edition }, value, newest);
-    return { document: this.view(row, author), topics };
+    const document = this.view(row, author);
+    const hint = refiled(value, document) ? correction(document) : undefined;
+    return { document, topics, ...(hint && { hint }) };
   }
 
   /** The same issue again. A finished or replaced one opens nothing. */
@@ -214,7 +221,8 @@ export class Documents {
 
   /** The user also gets what refs name, as it stands now. */
   private view(row: DocumentRow, { principal }: Reader): Document {
-    const { title, text, refs = [], topic, area, sender } = row.value;
+    const { title, text, refs = [], sender } = row.value;
+    const { topic, area } = this.ports.filed(row.folder, `sheet:${row.series}`, row.value);
     const number = this.ports.number(row.folder, row.id);
     const basis = row.value.basis || this.ports.named(row.folder, row.value.principal, row.id);
     const decisions = refs.map((ref) => ({ ref, ...this.ports.decision(row.folder, ref) }));

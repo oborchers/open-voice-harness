@@ -32,6 +32,7 @@ const kinds: fc.Arbitrary<Step['kind']> = fc.oneof(
   fc.constantFrom('undoBy', 'undoSince'),
   fc.constantFrom('redo', 'tidy', 'tile', 'swap', 'group', 'ungroup', 'moveSet', 'openSet'),
   fc.constantFrom('move', 'resize', 'raise', 'lower', 'zoom', 'others', ...onMany),
+  { weight: 2, arbitrary: fc.constant('assign' as const) },
 );
 const step: fc.Arbitrary<Step> = fc.record({
   kind: kinds,
@@ -84,9 +85,22 @@ const onPair =
     if (window === undefined || other === undefined || window === other) return;
     return make(window, other);
   };
+const topicNames = ['Kitchen', 'Garden', 'Trips'] as const;
+
+/** One item under another topic, or a topic in use renamed or joined with another. */
+const assign: Make = (step, items) => {
+  const topic = topicNames[step.second % topicNames.length]!;
+  const inUse = items.flatMap((item) => item.topic ?? []);
+  const from = inUse[step.pick % (inUse.length || 1)];
+  if (step.x % 2 && from !== undefined && from !== topic) return { action: 'assign', from, topic };
+  const { any } = picked(step, items);
+  return any === undefined ? undefined : { action: 'assign', item: any, topic };
+};
+
 const inSet = (items: CanvasItem[]) => items.some((item) => item.set === 'group');
 
 const makers: Record<Exclude<Step['kind'], 'open' | (typeof onMany)[number]>, Make> = {
+  assign,
   list: () => undefined,
   enlarge: () => undefined,
   restore: () => undefined,
@@ -198,8 +212,9 @@ test('1000 random sequences: no automatic command covers a window, no key acts t
         attempt(() => run({ action: 'redo' }, next.by));
         expect(arrangement(list())).toEqual(arrangement(after));
       });
-      // Every command taken back, newest first, leaves an empty canvas.
-      while (attempt(() => run({ action: 'undo' })));
+      // Every command taken back, newest first, leaves an empty canvas. Only the user takes back
+      // every correction.
+      while (attempt(() => run({ action: 'undo' }, user)));
       checkGrid(list());
       if (!selective) expect(list()).toEqual([]);
     }),

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Correct where something belongs
+
+- A right click on a thing has "Topic": pick another one or name a new one. The sender keeps sending as before, and your choice stays.
+- A right click on a topic in the sidebar renames it, joins it with another or moves it to an area. What is sent later under the former name lands there too.
+- Undo takes a correction back. Your correction goes before one of an agent.
+- A sender learns of it from a `hint` in the reply to `decision_put` and `document_put`.
+- API: canvas action `assign` with `item` or `from`, `topic` and `area`, over REST and MCP. See [canvas](docs/canvas.md#corrections). No database step.
+
 ### Drop a file on the canvas and send it to an agent
 
 - Drag a file or a screenshot onto the overview or the workbench, or paste it with Cmd or Ctrl and V. It gets a number and shows at once, without a conversation. A right click has "Send to", which takes your instruction in your own words and gives both to a session or agent.

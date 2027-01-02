@@ -42,6 +42,7 @@ const asked = (command: object): Variant =>
 const shifted: CanvasCommand = { action: 'move', item: 1, x: 100, y: 50, class: 'bench' };
 const plan: CanvasCommand = { action: 'group', items: [1, 2], name: 'plan' };
 const moved: CanvasCommand = { action: 'move', item: 1, x: 10, y: 5 };
+const filed: CanvasCommand = { action: 'assign', item: 1, topic: 'Kitchen' };
 /** Stands for the order that the scene gave, whose ID is new in each. */
 const theOrder = 'the order';
 const handedOn: CanvasCommand = { action: 'send', item: 1, to: 'planner', text: 'Fix it' };
@@ -129,6 +130,13 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
     after({ item: 1 }, moved),
     onBench({}, shifted),
   ],
+  assign: [
+    plain({ item: 1, topic: 'Kitchen' }),
+    plain({ item: 4, topic: 'Kitchen', area: 'House' }),
+    after({ from: 'Kitchen', topic: 'Bathroom' }, filed),
+    after({ from: 'Kitchen', area: 'House' }, filed),
+    onBench({ item: 1, topic: 'Kitchen' }),
+  ],
   send: [
     ...[
       { items: [1, 2], to: 'planner', text: 'Fix the heading' },
@@ -175,6 +183,7 @@ const unreached = [
   'redo',
   'send',
   'withdraw',
+  'assign',
 ];
 
 /** Items 1 to 3 on the canvas, item 4 in the inbox and one text that the canvas does not know. */

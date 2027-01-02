@@ -1,9 +1,18 @@
-import type { CanvasClass, CanvasCommand, CanvasItem, CanvasResult } from '../contracts';
+import type {
+  CanvasClass,
+  CanvasCommand,
+  CanvasConflict,
+  CanvasItem,
+  CanvasResult,
+  Filed,
+} from '../contracts';
 import { InputError, topicsInUse } from '../contracts';
+import { assignmentOf } from './assign';
 import { benchOf, performOnBench } from './bench-commands';
 import { presentBench } from './bench-present';
 import { handOn } from './send';
 import { Fields } from './fields';
+import { filedPorts, Filings } from './filing';
 import { forgetItem, loggedTopic } from './history';
 import { itemNumber, loadItems, releaseItems, renameItem, saveItem, type Item } from './items';
 import { appendCommand, changesByOthers, changesOf, latestSeq, selectedItem } from './log';
@@ -11,7 +20,7 @@ import type { Entry } from './log';
 import { createItem, perform } from './perform';
 import type { CanvasCaller, CanvasPorts, CanvasSender } from './ports';
 import { counts, present, topicList } from './present';
-import { adopt, canvasFolders, relocate } from './relocate';
+import { adopt, canvasFolders, filedAll, filedAs, relocate } from './relocate';
 import type { Run } from './targets';
 import { isStep, takeBack, type Step } from './undo';
 import { isView, presentView } from './views';
@@ -31,7 +40,24 @@ const onPhone: readonly CanvasCommand['action'][] = [
   'redo',
   'send',
   'withdraw',
+  'assign',
 ];
+
+/** What a command changed, each change with the topic that its item is in now. */
+const changesIn = ({ items, before, fields }: Run) =>
+  items.flatMap((item) =>
+    changesOf(before.get(item.id), item).map((change) => ({
+      ...change,
+      topic: fields.topic(item),
+    })),
+  );
+
+/** A result with what the command left as it is, and why. */
+const noted = (result: CanvasResult, conflicts: CanvasConflict[], hint?: string): CanvasResult => ({
+  ...result,
+  ...(conflicts.length && { conflicts }),
+  ...(hint && { hint }),
+});
 
 const shownOnScreen = (item: Item, screen: CanvasClass) =>
   screen === 'bench'
@@ -40,7 +66,24 @@ const shownOnScreen = (item: Item, screen: CanvasClass) =>
 
 /** Things on the canvas of a working folder, their arrangement and the log of its commands. */
 export class Canvas {
-  constructor(private readonly ports: CanvasPorts) {}
+  private readonly filings: Filings;
+  private readonly ports: CanvasPorts;
+
+  /** The domain sees every subject and topic as it is filed by hand. */
+  constructor(ports: CanvasPorts) {
+    this.filings = new Filings(ports.db);
+    this.ports = filedPorts(ports, this.filings);
+  }
+
+  /** Where a thing stands, given what its sender says and under what it is filed. */
+  filed(folder: string, key: string, sent: Filed): Filed {
+    return this.filings.of(folder).resolve(key, sent);
+  }
+
+  /** The topics that single things were filed under. */
+  filedTopics(folder: string) {
+    return this.filings.of(folder).targets();
+  }
 
   /** A request_id makes a repeated command answer as the first time, without a second effect. */
   run(folder: string, caller: CanvasCaller, command: CanvasCommand): CanvasResult {
@@ -49,10 +92,19 @@ export class Canvas {
       throw new InputError(`${action} is not available on the phone, which has no windows`);
     const work = () => this.answer(folder, caller, command);
     const { request_id: key, ...rest } = command;
-    if (key === undefined || action === 'list') return this.ports.transaction(work);
+    // A command that fails is rolled back, and so is what it may have read into the filing.
+    const kept = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        this.filings.forget(folder);
+        throw error;
+      }
+    };
+    if (key === undefined || action === 'list') return kept(() => this.ports.transaction(work));
     const scope = JSON.stringify(['canvas', folder, caller.principal]);
     const fingerprint = JSON.stringify(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
-    return this.ports.mutate(scope, key, fingerprint, work);
+    return kept(() => this.ports.mutate(scope, key, fingerprint, work));
   }
 
   /** What a sender brings without being asked waits in the inbox, with a number. */
@@ -210,6 +262,7 @@ export class Canvas {
     const { action } = command;
     if (action === 'list') return this.list(folder, caller, command);
     const run = this.load(folder, caller, command);
+    if (action === 'assign') return this.assign(run);
     if (action === 'send' || action === 'withdraw') {
       const { order, items } = handOn(this.ports, run);
       return { ...this.result(run, items), order };
@@ -223,6 +276,50 @@ export class Canvas {
     return this.apply(run, caller);
   }
 
+  /** Files a thing under another topic, or a topic elsewhere. The log keeps it. */
+  private assign(run: Run): CanvasResult {
+    const before = filedAll(run);
+    const { rule, target } = assignmentOf(this.ports, run);
+    const { folder, author, now: time } = run;
+    const named = target ? [target] : [];
+    if (!this.filings.of(folder).add(rule, author.user))
+      return { ...this.result(run, named), hint: 'The user filed this, so it stays there.' };
+    const input = { ...run.command, rule, ...(target && { target: target.id }) };
+    appendCommand(this.ports.db, folder, { time, author, action: 'assign', input, changes: [] });
+    return this.result(run, [...new Set([...this.refile(run, before), ...named])]);
+  }
+
+  /**
+   * After the filing changed: every item that it touches takes its place in its topic, and the
+   * screens read questions, sheets and places again. Returns those items.
+   */
+  private refile(run: Run, before: ReadonlyMap<string, string>): Item[] {
+    const { folder, author, now: time, items } = run;
+    this.filings.forget(folder);
+    run.fields = this.fields(folder);
+    const changed = items.filter(
+      (item) => item.state !== 'gone' && filedAs(run.fields, item) !== before.get(item.id),
+    );
+    for (const item of changed) {
+      const moved = relocate(this.ports, folder, { items, item }, false);
+      if (!moved) continue;
+      saveItem(this.ports.db, folder, item, time);
+      this.record(folder, [item.id], { time, author, ...moved });
+    }
+    if (changed.length) this.announceFiled(folder, changed);
+    return changed;
+  }
+
+  private announceFiled(folder: string, changed: readonly Item[]): void {
+    const seq = latestSeq(this.ports.db, folder);
+    const ids = changed.map(({ id }) => id);
+    this.ports.announce(folder, 'canvas.changed', ids, { seq });
+    const refs = (prefix: string) =>
+      changed.flatMap(({ ref }) => (ref.startsWith(prefix) ? [ref] : []));
+    this.ports.announce(folder, 'decision.changed', refs('dec_'), {});
+    this.ports.announce(folder, 'document.changed', refs('doc_'), {});
+  }
+
   /** A step through the history, or a command on the surface that it names. */
   private act(run: Run): { target?: Item | undefined; step?: Step | undefined } {
     if (isStep(run.command.action)) return { step: takeBack(this.ports, run) };
@@ -231,16 +328,30 @@ export class Canvas {
   }
 
   private apply(run: Run, caller: CanvasCaller): CanvasResult {
-    const { command } = run;
+    // A step through the history may take a correction back.
+    const filed = isStep(run.command.action) ? filedAll(run) : undefined;
     const { target, step } = this.act(run);
+    // Nothing was taken back, because only a correction of the user was left.
+    if (step?.refused) return noted(this.result(run, []), [], step.hint);
     if (target) target.usedAt = run.now;
-    const changes = run.items.flatMap((item) =>
-      changesOf(run.before.get(item.id), item).map((change) => ({
-        ...change,
-        topic: run.fields.topic(item),
-      })),
+    const changed = this.store(run, caller, { target, step });
+    const refiled = new Set(filed && this.refile(run, filed));
+    const result = this.result(
+      run,
+      run.items.filter((item) => changed.has(item.id) || refiled.has(item) || item === target),
     );
-    const changed = new Set(changes.map(({ item }) => item));
+    return noted(result, [...(step?.conflicts ?? []), ...run.conflicts], step?.hint);
+  }
+
+  /** Saves what a command changed and logs it. Returns the items that it changed. */
+  private store(
+    run: Run,
+    caller: CanvasCaller,
+    { target, step }: { target?: Item | undefined; step?: Step | undefined },
+  ): Set<string> {
+    const { command } = run;
+    const changes = changesIn(run);
+    const changed = new Set<string>(changes.map(({ item }) => item));
     this.save(
       run,
       run.items.filter(
@@ -256,12 +367,7 @@ export class Canvas {
       this.record(run.folder, [...changed], entry);
       step?.mark(latestSeq(this.ports.db, run.folder));
     }
-    const result = this.result(
-      run,
-      run.items.filter((item) => changed.has(item.id) || item === target),
-    );
-    const conflicts = [...(step?.conflicts ?? []), ...run.conflicts];
-    return conflicts.length ? { ...result, conflicts } : result;
+    return changed;
   }
 
   /** Items that left are saved first: they free their reference and number for the others. */

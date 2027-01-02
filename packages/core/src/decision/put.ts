@@ -1,5 +1,7 @@
 import {
+  correction,
   parseId,
+  refiled,
   topicKey,
   type DecisionPut,
   type DecisionPutResult,
@@ -69,8 +71,13 @@ function similar(
 
 /** The topics in use, closest name first, each with the area that it was last used with. */
 export function inUse(storage: DecisionStorage, folder: string, name: string): DecisionTopic[] {
-  const used = storage.records.topics(folder);
-  const others = storage.ports.topics(folder);
+  // A topic that was renamed or joined with another is listed under its name now.
+  const now = ({ topic, area }: { topic: string; area?: string | null }) => {
+    const filed = storage.ports.filed(folder, '', { topic, area: area ?? undefined });
+    return { topic: filed.topic ?? topic, area: filed.area };
+  };
+  const used = storage.records.topics(folder).map(now);
+  const others = storage.ports.topics(folder).map(now);
   const areas = new Map<string, string>();
   for (const { topic, area } of [...others, ...used]) if (area) areas.set(topicKey(topic), area);
   const names = [...used, ...others].map(({ topic }) => topic);
@@ -151,9 +158,13 @@ function store(
   const row = prior
     ? revise(storage, prior, content, author.principal)
     : create(storage, folder, content, author.principal);
+  const decision = storage.view(row, true);
+  const moved = refiled(content, decision.content) ? correction(decision.content) : undefined;
+  const hints = [near.length ? hint : undefined, moved].filter(Boolean).join(' ');
   return {
-    decision: storage.view(row, true),
-    ...(near.length ? { similar: near, hint } : {}),
+    decision,
+    ...(near.length ? { similar: near } : {}),
+    ...(hints ? { hint: hints } : {}),
     topics,
   };
 }

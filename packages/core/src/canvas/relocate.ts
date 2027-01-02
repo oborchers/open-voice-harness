@@ -5,6 +5,7 @@ import { loggedTopic, noteTopics } from './history';
 import { loadItems, saveItem, type Item } from './items';
 import { changesOf, type Change } from './log';
 import type { CanvasPorts } from './ports';
+import type { Run } from './targets';
 
 interface Relocation {
   action: 'receive' | 'topic';
@@ -14,6 +15,15 @@ interface Relocation {
 
 const inTopics = (changes: Change[], topic: string) =>
   changes.map((change) => ({ ...change, topic }));
+
+/** The topic and area of an item as filed now, to see what a correction changes. */
+export function filedAs(fields: Fields, { ref }: Item): string {
+  const { topic, area } = fields.subject(ref) ?? {};
+  return JSON.stringify([topic ?? '', area ?? '']);
+}
+
+export const filedAll = ({ items, fields }: Run) =>
+  new Map(items.map((item) => [item.id, filedAs(fields, item)]));
 
 /**
  * Takes an item to its topic after what it shows changed. In another topic it takes the first gap

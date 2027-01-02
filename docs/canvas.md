@@ -58,6 +58,7 @@ canvas {"action": "open", "item": 3, "beside": 1}
 | `group`, `ungroup`               | `items` with `name`; `ungroup` also `name` alone      | Makes or dissolves a named set                         |
 | `shelve`                         | `item`, `items` or `set`; `others` for all the others | Minimizes into the shelf                               |
 | `zoom`                           | `item` with `percent`, `step` or `by_percent`         | Size of the content                                    |
+| `assign`                         | `item` or `from`, `topic`, `area`                     | [Files it under another topic or area](#corrections)   |
 | `tidy`                           | `item`, `sizes`                                       | Arranges what has no pin, in one topic or in all       |
 | `undo`, `redo`                   | `by`, `since`                                         | Takes back arrangements and restores them              |
 | `focus`, `enlarge`, `restore`    | `item`, `screen`                                      | Changes how a screen looks; not stored, not undone     |
@@ -101,6 +102,38 @@ A `list` result holds `seq`. Pass it as `since` to read only what other authors 
 
 The event `canvas.changed` says to read again. It also comes when the text of an artifact on the
 canvas changes.
+
+### Corrections
+
+A sender names the topic and area of what it brings. `assign` corrects that, and the correction
+stays when the sender sends the same thing again.
+
+| Command                                              | Effect                                                |
+| ---------------------------------------------------- | ----------------------------------------------------- |
+| `{"action":"assign","item":3,"topic":"Home"}`        | One thing goes to another topic, a name in use or new |
+| `{"action":"assign","from":"Trips","topic":"Away"}`  | A topic gets another name, or the two become one      |
+| `{"action":"assign","from":"Away","area":"Private"}` | A topic moves to another area                         |
+
+- **Same thing.** A decision keeps its correction under its key, a series of decisions and a series
+  of sheets for every edition, a text and a file for as long as they exist. A file that is uploaded
+  again is a new thing.
+- **Former names.** What is sent later under a former topic name lands where the topic is now, also
+  after several renames.
+- **Who.** A correction of the user goes before one of an agent, and no agent takes it back. The
+  agent gets a `hint`, never an error. Corrections are steps of the history: `undo` and `redo` take
+  them with them.
+- **The sender learns it.** The replies to `decision_put` and `document_put` carry a `hint` while the
+  sender's names differ, and every read shows the names as filed. The sender's own words stay
+  stored.
+- **Not covered.** Notices and questions that are only in the inbox (`notify`, `ask`) keep their
+  topic.
+
+Only the things that change their topic move, into the first gap there. No other item moves.
+
+**Storage.** The corrections are the `assign` rows of the canvas log (`canvas_commands`) and nothing
+else. The log is not cleaned up today; any later cleanup must keep every `assign` row. OVH keeps
+what they add up to in memory per folder and reads the log again after a correction, `undo` or
+`redo`.
 
 ### Workbench
 
@@ -153,9 +186,9 @@ It belongs to the working folder and to no conversation, takes the topic and are
 on the workbench, else of what the user looks at, and is opened at once. On the workbench it lies
 where it was let go. Any type is taken, as for an attachment, up to `profile.attachments.maxBytes`.
 
-| REST                                              | Who  |
-| ------------------------------------------------- | ---- |
-| `POST /v1/canvas/files?name=…&topic=…&area=…`     | User |
+| REST                                          | Who  |
+| --------------------------------------------- | ---- |
+| `POST /v1/canvas/files?name=…&topic=…&area=…` | User |
 
 The body is the file, `Content-Type` its type. The reply is a canvas result with the new item, whose
 `ref` is its `upl_` ID and `kind` is `file`. A sender lays a file the same way with
@@ -200,11 +233,27 @@ decisions: `decision_read` or `GET /v1/decisions/entries`. `reply_to` narrows th
 
 ```json
 {
-  "seq": 12, "kind": "order", "id": "ord_…", "key": "ord_…", "revision": 1,
-  "time": "2027-01-02T08:00:00.000Z", "by": "user", "to": "website-main",
+  "seq": 12,
+  "kind": "order",
+  "id": "ord_…",
+  "key": "ord_…",
+  "revision": 1,
+  "time": "2027-01-02T08:00:00.000Z",
+  "by": "user",
+  "to": "website-main",
   "text": "The button is cut off",
-  "items": [{ "number": 20, "ref": "upl_…", "kind": "file", "title": "Screenshot.png",
-              "file_id": "upl_…", "name": "Screenshot.png", "media_type": "image/png", "size": 48213 }]
+  "items": [
+    {
+      "number": 20,
+      "ref": "upl_…",
+      "kind": "file",
+      "title": "Screenshot.png",
+      "file_id": "upl_…",
+      "name": "Screenshot.png",
+      "media_type": "image/png",
+      "size": 48213
+    }
+  ]
 }
 ```
 
