@@ -1,10 +1,19 @@
 /** What an order says about each kind of thing, so that its recipient can fetch the content. */
 import { expect, test } from 'bun:test';
+import { orderThing } from '../../packages/core/src/composition/order-things';
 import type { ArtifactId, AttachmentId, DecisionEntry } from '@ovh/core/contracts';
 import { canvas, user } from './canvas-helper';
 
 const folder = '/project';
 const author = { principal: 'other', name: 'other' };
+
+test('a thing whose content is gone is named and nothing more', () => {
+  const db = { query: () => ({ get: () => null, all: () => [] }) } as never;
+  const ports = { db, record: () => undefined, file: () => undefined };
+  const of = (ref: string) => orderThing(ports, folder, ref);
+  expect(of('art_1')).toEqual({ artifact_id: 'art_1' as ArtifactId });
+  for (const ref of ['upl_1', 'doc_1', 'dec_1', 'site#1']) expect(of(ref)).toEqual({});
+});
 
 test('each thing carries what its content is fetched by', () => {
   const { store, run, text } = canvas();

@@ -59,7 +59,7 @@ export function usePlaces({ api, env }: Ports, enabled: boolean) {
     try {
       await api.canvasCommand(command).catch(() => api.canvasCommand(command));
     } catch (error) {
-      return error instanceof Error ? error.message : 'That didn’t work.';
+      return (error as Error).message;
     } finally {
       await client.invalidateQueries({ queryKey: placesKey });
     }

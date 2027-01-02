@@ -12,7 +12,8 @@ import { ReadingCard } from './reading-card';
 import { useSettled } from './refs';
 import { DocumentRows, SheetCard } from './documents';
 import { FileCard } from './file-card';
-import type { Handing } from './use-handing';
+import { useSendTo } from './send-menu';
+import { called, sentLine, type Handing } from './use-handing';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { LayContext, type Lay } from './parts';
@@ -201,12 +202,25 @@ const onWorkbench = (stack: Stack, bench: Bench, leave: () => void): Stack => ({
 });
 
 /** The question with the windows of its parts. */
-function layOf(bench: Bench, { decision }: Stack, card: (id: string) => void): Lay | undefined {
+function layOf(
+  bench: Bench,
+  { decision }: Stack,
+  card: (id: string) => void,
+  sending: NonNullable<Lay['sending']>,
+): Lay | undefined {
   if (!decision) return;
   const ref = tileId(decision);
   const window = (part: string) =>
     bench.windows.find(({ key }) => key === windowKey(ref, part === 'question' ? '' : part));
-  return { bench, window, card: () => card(decision.id) };
+  return { bench, window, card: () => card(decision.id), sending };
+}
+
+/** "Send to" and where it went, for the window of the question on the workbench. */
+function useQuestionSending(handing: Handing, ref: string | undefined) {
+  const thing = ref === undefined ? undefined : handing.thing(ref);
+  const { more, dialog } = useSendTo(thing, handing);
+  const sent = thing?.sent && sentLine(thing.sent, called(handing.recipients, thing.sent.to));
+  return { window: { more, sent }, dialog };
 }
 
 /** The things of the workbench, which stay once they were looked at, so that nothing reloads. */
@@ -257,10 +271,12 @@ export function Stage({ counter, far, field, bench, ...props }: Large) {
   const { decision, sheet, artifact, file, listed } = stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
+  const laidRef = laid && decision ? tileId(decision) : undefined;
+  const sending = useQuestionSending(props.handing, laidRef);
   useRegistered(far.element, far.at, !!far.look);
   if (props.narrow) return <Middle {...props} />;
   return (
-    <LayContext.Provider value={laid ? layOf(bench, stack, card) : undefined}>
+    <LayContext.Provider value={laid ? layOf(bench, stack, card, sending.window) : undefined}>
       <div
         ref={far.stage}
         data-stage=""
@@ -285,6 +301,7 @@ export function Stage({ counter, far, field, bench, ...props }: Large) {
           </Frame>
         </CardLayer>
         {field}
+        {sending.dialog}
       </div>
     </LayContext.Provider>
   );

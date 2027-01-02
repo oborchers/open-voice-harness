@@ -108,6 +108,7 @@ export class OrderRecords {
       .query(
         `SELECT 1 FROM orders o JOIN decision_entries e ON e.order_id=o.id
         WHERE o.folder=? AND o.state<>'withdrawn' AND e.kind='order'
+          AND json_extract(e.value,'$.held') IS NULL
           AND json_extract(o.value,'$.principal') IN ('user',?) AND ${holds('file_id')}
           AND EXISTS (SELECT 1 FROM json_each(e.value,'$.principals') WHERE value=?)`,
       )

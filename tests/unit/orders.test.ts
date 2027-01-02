@@ -127,13 +127,32 @@ test('an unknown name gets a hint and the order waits until someone reports it',
 });
 
 test('a name that moves to another credential takes its waiting order with it', () => {
-  const { send, log, lists } = home();
+  const { send, log, lists, decisions, store } = home();
+  const upload = `upl_${'1'.padStart(26, '0')}` as const;
+  const file = {
+    name: 'a.png',
+    mediaType: 'image/png',
+    size: 1,
+    principal: 'user',
+    sender: 'user',
+  };
+  store.workspace.followBasisFiles((id) => (id === upload ? file : undefined));
+  const reads = () => decisions.orders.grants(folder, bridge, { id: upload, owner: 'user' });
   lists(bridge, 'website-main');
   send('website-main');
+  const held = store.workspace.canvas.run(folder, user, { action: 'open', ref: upload }).items[0]!;
+  store.workspace.canvas.run(folder, user, {
+    action: 'send',
+    items: [held.number!],
+    to: 'website-main',
+    text: 'x',
+  });
+  expect(reads()).toBe(true);
   lists(bridge);
+  expect(reads()).toBe(false);
   expect(log(bridge).entries).toEqual([]);
   lists(other, 'website-main');
-  expect(log(other).entries).toHaveLength(1);
+  expect(log(other).entries).toHaveLength(2);
   lists(bridge, 'website-main');
   expect(log(bridge).entries).toEqual([]);
 });

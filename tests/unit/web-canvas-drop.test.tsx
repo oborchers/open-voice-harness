@@ -268,6 +268,35 @@ test('the workbench takes a dropped file where it was let go, and sends from its
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Send No. 9 to Website');
 });
 
+test('on the workbench a thing and the question say where they went and can be sent', async () => {
+  const value = await render();
+  const at = { class: 'bench' as const, x: 100, y: 100, w: 2800, h: 3600, z: 0 };
+  const view = { ...at, shelved: false, folded: false, zoom: 100 };
+  const question = thing({
+    id: `itm_${'2'.padStart(26, '0')}` as CanvasItem['id'],
+    number: 2,
+    ref: decisionId(1),
+    kind: 'decision',
+    title: 'Question 1?',
+    sent: { ...sentTo('arrived'), to: 'desk-main' },
+  });
+  value.canvasItems = [thing({ sent: sentTo('picked_up') }), question];
+  value.benchItems = [
+    { ...thing({ sent: sentTo('picked_up') }), views: [view] },
+    { ...question, views: [{ ...view, x: 4000 }] },
+  ];
+  await click('[role="group"][aria-label="View"] button', 'Workbench');
+  expect(document.querySelector('[data-thing="9"]')!.textContent).toContain('Website picked it up');
+  expect(text()).toContain('Arrived at desk-main');
+  const head = all('[data-handle]').find((one) => one.textContent.includes('Arrived at'))!;
+  await send(head, mouse('contextmenu', 2));
+  await press(named('[role="menuitem"]', 'Send to') as HTMLElement, 'ArrowRight');
+  await click('[role="menuitem"]', 'desk-main');
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
+    'Send No. 2 to desk-main',
+  );
+});
+
 test('what the recipient said shows on the card of the file, which takes nothing back', async () => {
   await render({ sent: sentTo('done', 'New draft is up') });
   await overview();

@@ -5,7 +5,7 @@ import { benchEntries, raiseOnPress, WindowFoot, WindowHead } from './bench-chro
 import { placeStyle, zoneRects } from './bench-geometry';
 import { CardMenu } from './card-menu';
 import { useSendTo } from './send-menu';
-import type { Handing } from './use-handing';
+import { called, sentLine, type Handing } from './use-handing';
 import type { Bench, BenchWindow } from './use-bench';
 
 interface ThingProps {
@@ -19,7 +19,9 @@ interface ThingProps {
 /** A thing that lies there by itself: its number and name, and what it holds. */
 function Thing({ ports, bench, window, inCall, handing }: ThingProps) {
   const { item, title, topic, ref, rect, z, zoom } = window;
-  const sending = useSendTo(handing.thing(ref), handing);
+  const held = handing.thing(ref);
+  const sending = useSendTo(held, handing);
+  const sent = held?.sent && sentLine(held.sent, called(handing.recipients, held.sent.to));
   return (
     <article
       aria-label={title}
@@ -45,6 +47,7 @@ function Thing({ ports, bench, window, inCall, handing }: ThingProps) {
           <BenchContent ports={ports} id={ref} inCall={inCall} />
         </section>
       </div>
+      {sent && <p className="win-sent">{sent}</p>}
       <WindowFoot bench={bench} window={window} />
       {sending.dialog}
     </article>
