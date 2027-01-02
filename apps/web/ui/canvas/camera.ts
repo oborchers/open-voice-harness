@@ -12,21 +12,16 @@ export interface Size {
   h: number;
 }
 
-const margin = { w: 48, h: 32 };
-
 const centred = (rect: Rect, stage: Size, k: number): Camera => ({
   k,
   x: (stage.w - rect.w * k) / 2 - rect.x * k,
   y: (stage.h - rect.h * k) / 2 - rect.y * k,
 });
 
-/** The whole of a part of the world on the stage, drawn at most `most` times as large. */
-export function frameOn(rect: Rect, stage: Size, most: number): Camera {
-  const k = Math.min((stage.w - margin.w) / rect.w, (stage.h - margin.h) / rect.h, most);
-  return centred(rect, stage, k);
-}
+/** The camera of a look from afar: the world is laid out for the stage as it is. */
+export const still: Camera = { x: 0, y: 0, k: 1 };
 
-/** So close that one tile is as wide as the stage: there its card stands. */
+/** So close that one window is as wide as the stage: there its card stands. */
 export const close = (rect: Rect, stage: Size): Camera => centred(rect, stage, stage.w / rect.w);
 
 /**

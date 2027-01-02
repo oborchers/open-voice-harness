@@ -4,10 +4,13 @@
 
 ### See everything from afar and ride there
 
-- On a large screen the switch at the top right names five distances: "Card", "Workbench", "Topic", "Area" and "All". From afar each area is a box, each topic a lane and each question or sheet a tile. Two fingers on a trackpad ride one distance.
-- From afar, "Work through Private, 3" walks through that part card by card. A press on a tile opens its card, and a line of the overview moves the view along.
-- Drag a tile within its topic to change the order. Another tile there takes its place. Cmd or Ctrl and Z take your last arrangement back.
-- Nothing moves while you look: what arrives fills a free place or waits for the next ride. Answered tiles leave their place empty until you open the page again.
+- On a large screen the switch at the top right names five distances: "Card", "Workbench", "Topic", "Area" and "All". Two fingers on a trackpad ride one distance.
+- From afar each question, sheet and text is a window that shows what it holds: the choices, the first page of a PDF, pictures, a web page, a table or the beginning of a text. The windows fill the screen, by area and topic.
+- Texts of conversations that have a topic lie there too, quieter than what waits: the newest three of each topic. A press opens one to read.
+- "Work through Private, 3" walks through that part card by card. A press on a window opens its card, and a line of the overview moves the view along.
+- Drag a window onto another of its topic to trade their places. Cmd or Ctrl and Z take your last arrangement back.
+- Nothing moves while you look: what arrives waits for the next ride, and what you answered leaves its place empty.
+- A question on a large screen is drawn larger.
 - A card that is not in view counts as not shown. A ride loads no page anew and keeps what you typed.
 - `swap` also trades two items that wait unopened in their places, and opens them.
 

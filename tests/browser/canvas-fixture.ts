@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 const options = (first: string, second: string) => [
   { id: 'A', label: first },
   { id: 'B', label: second },
@@ -135,6 +136,270 @@ export async function askMany(url: string, count = 40): Promise<void> {
   }
 }
 
+/** A one-page PDF with a few lines, as small as a PDF can be. */
+function pdf(title: string, lines: string[]): Buffer {
+  const text = [title, ...lines]
+    .map((line, at) => `BT /F1 ${at ? 22 : 34} Tf 60 ${760 - at * 44} Td (${line}) Tj ET`)
+    .join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = objects.map((object, at) => {
+    const offset = body.length;
+    body += `${at + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const table = offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n `).join('\n');
+  const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${table}\n`;
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF`;
+  return Buffer.from(body + xref + trailer);
+}
+
+const crc = (bytes: Buffer) => Bun.hash.crc32(bytes) >>> 0;
+
+function chunk(type: string, data: Buffer): Buffer {
+  const head = Buffer.alloc(4);
+  head.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const check = Buffer.alloc(4);
+  check.writeUInt32BE(crc(body));
+  return Buffer.concat([head, body, check]);
+}
+
+/** An invented picture: a sky, a hill and a sun, drawn pixel by pixel. */
+function picture(sky: number[], land: number[], sun: number[]): Buffer {
+  const width = 640;
+  const height = 420;
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const hill = y > 290 + 40 * Math.sin(x / 90);
+      const disc = (x - 470) ** 2 + (y - 130) ** 2 < 70 ** 2;
+      const colour = hill ? land : disc ? sun : sky;
+      rows.set(colour, y * (width * 3 + 1) + 1 + x * 3);
+    }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const webPage = (title: string, colour: string) =>
+  Buffer.from(`<!doctype html><body style="margin:0;font:28px system-ui;background:#fff;color:#111">
+<header style="background:${colour};color:#fff;padding:56px 64px"><h1 style="font-size:64px;margin:0">${title}</h1><p>Fresh bread every morning, from six.</p></header>
+<main style="display:grid;grid-template-columns:1fr 1fr;gap:32px;padding:48px 64px"><section><h2>Opening hours</h2><p>Monday to Friday, 6 to 18 h.</p></section><section><h2>Order ahead</h2><p>Call us the day before.</p></section></main>`);
+
+async function store(url: string, name: string, type: string, bytes: Buffer): Promise<string> {
+  const ticket = await call(url, '/v1/files', 'POST', {
+    basis: true,
+    name,
+    media_type: type,
+    size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  await fetch(ticket['upload_url'] as string, { method: 'POST', body: new Uint8Array(bytes) });
+  return ticket['file_id'] as string;
+}
+
+const table = `| Fair | Stand | Visitors | Travel |
+| --- | --- | --- | --- |
+| Cologne | 1,900 | 40,000 | 2 h |
+| Hanover | 1,100 | 18,000 | 3 h |
+| Leipzig | open | new | 1 h |`;
+
+/** A question with each kind of thing to look at, sheets to read and texts of conversations. */
+export async function askRich(url: string): Promise<void> {
+  const { session } = (await call(url, '/v1/session')) as { session: { conversationId: string } };
+  const offer = await store(
+    url,
+    'stand-offer.pdf',
+    'application/pdf',
+    pdf('Offer for stand 4.12', [
+      'Hall 4, twelve square metres',
+      'Furniture and power included',
+      'Total 1,900 euros',
+      'Valid until Friday',
+    ]),
+  );
+  const lake = await store(
+    url,
+    'lake.png',
+    'image/png',
+    picture([157, 184, 201], [79, 122, 99], [255, 214, 150]),
+  );
+  const house = await store(
+    url,
+    'house.png',
+    'image/png',
+    picture([201, 183, 157], [63, 106, 138], [250, 238, 210]),
+  );
+  const startA = await store(
+    url,
+    'start-a.html',
+    'text/html',
+    webPage('Bread from next door', '#4a4fb0'),
+  );
+  const startB = await store(url, 'start-b.html', 'text/html', webPage('Your bakery', '#c9573f'));
+  const ask = async (question: Record<string, unknown>) => {
+    await call(url, '/v1/decisions', 'POST', { sender: 'planning-agent', ...question });
+    await Bun.sleep(2);
+  };
+  const two = (first: string, second: string, refs: (string | undefined)[] = []) => [
+    { id: 'A', label: first, ...(refs[0] && { ref: refs[0] }) },
+    { id: 'B', label: second, ...(refs[1] && { ref: refs[1] }) },
+  ];
+  const business = (topic: string) => ({ area: 'Business', topic });
+  const home = (topic: string) => ({ area: 'Private', topic });
+  await ask({
+    key: 'stand',
+    ...business('Trade fair'),
+    question:
+      'The stand in hall four costs 1,900 euros and has to be booked by Friday. Do we take it?',
+    options: two('Book it', 'Do not book'),
+    recommended: 'A',
+    recommendation: 'Book it: the place is better than last year.',
+    refs: [offer],
+    deadline: '2030-01-08T09:00:00.000Z',
+  });
+  await ask({
+    key: 'start-page',
+    ...business('Website'),
+    question: 'Which start page do we take?',
+    options: two('Draft A', 'Draft B', [startA, startB]),
+    recommended: 'A',
+  });
+  await ask({
+    key: 'fairs',
+    ...business('Trade fair'),
+    question: 'Which fairs do we visit next year?',
+    options: two('Cologne and Leipzig', 'Hanover only'),
+    context: table,
+  });
+  await ask({
+    key: 'newsletter',
+    ...business('Newsletter'),
+    question: 'Send the newsletter on Monday?',
+    form: 'approval',
+    options: two('Send it', 'Do not send yet'),
+    approval: {
+      action: 'Send this mail',
+      account: 'news@example.test',
+      recipients: ['all readers'],
+      subject: 'We are in hall four',
+      text: 'Good morning,\n\nin March we show our new bread for the first time. Come by, the coffee is ready.\n\nIf you would like a time, just answer this mail.',
+    },
+  });
+  await ask({
+    key: 'quote',
+    ...business('Quotes'),
+    question: 'Release the quote for the town hall catering?',
+    options: two('Release', 'Change it'),
+    details: [
+      { label: 'Guests', value: '120' },
+      { label: 'Price', value: '2,340 euros' },
+      { label: 'Margin', value: '31 percent' },
+      { label: 'Due', value: 'Thursday' },
+    ],
+  });
+  await ask({
+    key: 'hotel',
+    ...home('Holiday'),
+    question: 'Hotel by the lake or the holiday house?',
+    options: two('Holiday house', 'Hotel', [house, lake]),
+    recommended: 'A',
+    recommendation: 'The house is 300 euros cheaper.',
+  });
+  await ask({
+    key: 'painter',
+    ...home('Shed'),
+    question: 'The painter has time on the 12th. Confirm?',
+    options: two('Confirm', 'Later'),
+  });
+  await ask({
+    key: 'heating',
+    ...home('Heating'),
+    question: 'Have the heating serviced this month?',
+    options: two('Yes', 'No'),
+    recommendation: 'Yes, the last service was fourteen months ago.',
+  });
+  for (const [series, topic, area, title, text] of [
+    [
+      'accounts',
+      'Accounts',
+      'Business',
+      'Monthly overview',
+      '## January\n\n- All receipts are in but two.\n- The roofer is paid.\n- The tax office asks for the car log.',
+    ],
+    [
+      'garden',
+      'Garden',
+      'Private',
+      'Planting plan',
+      '## Spring\n\n1. Tomatoes along the south wall.\n2. Beans behind the shed.\n3. A second water butt.',
+    ],
+  ]) {
+    await call(url, '/v1/documents', 'POST', {
+      series,
+      topic,
+      area,
+      title,
+      text,
+      sender: 'chief-agent',
+    });
+    await Bun.sleep(2);
+  }
+  for (const [topic, title, text] of [
+    [
+      'Trade fair',
+      'Comparison of the fairs',
+      `Three fairs fit. Cologne brings the most visitors.\n\n${table}`,
+    ],
+    [
+      'Trade fair',
+      'Last year in numbers',
+      '### Cologne\n\n412 visitors at the stand, 38 orders, 9 new shops.',
+    ],
+    [
+      'Trade fair',
+      'Packing list for the stand',
+      '- Banner\n- Tasting plates\n- Card reader\n- Extension cable',
+    ],
+    ['Trade fair', 'Travel options', 'Train on Monday at 7:12, back on Thursday.'],
+    ['Trade fair', 'Notes from the call', 'The organiser offers a corner stand from February.'],
+    [
+      'Website',
+      'Text for the start page',
+      '**Bread from next door.** Baked at night, on your table in the morning.',
+    ],
+    ['Holiday', 'Packing list', '- Swimming things\n- Chargers\n- Passports\n- Dog lead'],
+    ['Holiday', 'Route', 'Saturday: ferry at 10. Sunday: the lake.'],
+    [
+      'Heating',
+      'Service report 2026',
+      'Burner cleaned, one valve replaced. Next service within a year.',
+    ],
+  ]) {
+    await call(url, '/v1/artifacts', 'POST', {
+      conversation_id: session.conversationId,
+      title,
+      text,
+      topic,
+    });
+    await Bun.sleep(2);
+  }
+}
+
 /** Seventeen invented topics in three areas, as a working week leaves them. */
 const week = {
   Business: ['Trade fair', 'Newsletter', 'Quotes', 'Accounts', 'Website', 'Hiring'],
@@ -152,6 +417,16 @@ const sentences = [
 
 /** Eighteen long questions in seventeen topics: nearly every topic holds one. */
 export async function askWeek(url: string): Promise<void> {
+  const attached = await store(
+    url,
+    'roof-invoice.pdf',
+    'application/pdf',
+    pdf('Invoice of the roofer', [
+      'Scaffold, two weeks',
+      'Gutter, listed twice',
+      'Total 4,380 euros',
+    ]),
+  );
   const places = Object.entries(week).flatMap(([area, names]) =>
     names.map((topic) => ({ area, topic })),
   );
@@ -163,6 +438,7 @@ export async function askWeek(url: string): Promise<void> {
       options: options('Yes', 'No'),
       recommendation: 'The first, as planned.',
       recommended: 'A',
+      ...(n === 6 && { refs: [attached] }),
       ...place,
     });
     await Bun.sleep(2);

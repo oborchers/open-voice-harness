@@ -1,4 +1,4 @@
-/** The canvas seen from afar: tiles that never lie on one another, rides and drags. */
+/** The canvas seen from afar: windows that never lie on one another, rides and drags. */
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { chromium, webkit } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
-import { answersRead, askDrafts, askMany, askWeek } from './canvas-fixture';
+import { answersRead, askDrafts, askMany, askRich, askWeek } from './canvas-fixture';
 
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 
@@ -83,20 +83,21 @@ async function ride(page: Page, name: string) {
   await still(page);
 }
 
-/** The tiles as they are drawn: their box and the size of their text on the screen. */
+/** The windows as they are drawn: their box and the size of their head text on the screen. */
 const drawn = (page: Page) =>
   tiles(page).evaluateAll((all) =>
     all.map((tile) => {
       const element = tile as HTMLElement;
       const box = element.getBoundingClientRect();
-      const scale = box.width / element.offsetWidth;
+      const head = element.parentElement!.querySelector<HTMLElement>('.win-head')!;
+      const scale = head.getBoundingClientRect().width / head.offsetWidth;
       return {
         id: element.dataset['tile']!,
         x: box.x,
         y: box.y,
         right: box.right,
         bottom: box.bottom,
-        text: parseFloat(getComputedStyle(element).fontSize) * scale,
+        text: parseFloat(getComputedStyle(head).fontSize) * scale,
       };
     }),
   );
@@ -134,7 +135,7 @@ const apart = (page: Page, number: number) =>
     const layer = document.querySelector('[data-stage] > .ride')!.getBoundingClientRect();
     const tile = document
       .querySelector(`[data-tile][aria-label^="No. ${found},"]`)!
-      .getBoundingClientRect();
+      .parentElement!.getBoundingClientRect();
     for (const ride of rides) ride.play();
     return {
       running: rides.length,
@@ -220,7 +221,9 @@ for (const engine of [chromium, webkit])
           await distance(page, name).click();
         await still(page);
         const loads = await page.evaluate(() => (window as unknown as { loads: object }).loads);
-        expect(loads).toEqual({ 'draft-a.html': 1, 'draft-b.html': 1 });
+        // The still previews of the windows are frames of their own, and load once as well.
+        expect(loads).toMatchObject({ 'draft-a.html': 1, 'draft-b.html': 1 });
+        expect(new Set(Object.values(loads))).toEqual(new Set([1]));
         expect(await page.getByLabel('Your words').inputValue()).toBe('Take B');
       } finally {
         await browser.close();
@@ -257,15 +260,14 @@ for (const engine of [chromium, webkit])
     await withCanvas(askMany, async (url) => {
       const { browser, page } = await open(url, engine);
       try {
-        // Numbers 2 and 6 share a topic; 6 lies below 2.
+        // Numbers 2 and 6 share a topic.
         await ride(page, 'All');
         const before = await places(url);
         const from = (await tileOf(page, 2).boundingBox())!;
         const to = (await tileOf(page, 6).boundingBox())!;
-        const x = from.x + from.width / 2;
-        await page.mouse.move(x, from.y + from.height / 2);
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
-        await page.mouse.move(x, to.y + to.height / 2, { steps: 12 });
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
         await page.mouse.up();
 
         await until(async () => same((await places(url)).get(2), before.get(6)));
@@ -291,12 +293,11 @@ test('one area is walked through from afar and everything else stays where it la
       await page.getByRole('button', { name: /^Family · / }).click();
       await key(page, 'Work through Family, 5').click();
       // Clicked before the ride to the area arrived, another card takes over, the first of the
-      // family, number 13, and lies on its tile.
-      const half = await apart(page, 13);
-      expect(half.running).toBeGreaterThan(0);
-      expect(half.centre).toBeLessThan(3);
-      expect(half.width).toBeLessThan(3);
+      // family, number 13, and comes to lie on its window.
       await still(page);
+      const card = await apart(page, 13);
+      expect(card.centre).toBeLessThan(3);
+      expect(card.width).toBeLessThan(3);
       for (let left = 5; left > 0; left--) {
         await page.getByRole('button', { name: `${left} left in Family` }).waitFor();
         await page.getByRole('button', { name: /^A Yes/ }).click();
@@ -317,28 +318,52 @@ test('one area is walked through from afar and everything else stays where it la
   });
 }, 90_000);
 
+const kinds = ['img.win-picture', 'img.win-page', '.win-frame iframe', '.win-text', '.win-facts'];
+
+test('a window shows what it holds, and a text of a conversation opens to be read', async () => {
+  await withCanvas(askRich, async (url) => {
+    const { browser, page } = await open(url, chromium, { width: 2560, height: 1067 });
+    try {
+      await ride(page, 'All');
+      for (const kind of kinds)
+        await page.getByRole('region', { name: 'Fields' }).locator(kind).first().waitFor();
+      await page.getByRole('button', { name: /Notes from the call/ }).click();
+      // The card names the text, and so does the frame around it.
+      await page.getByRole('heading', { name: 'Notes from the call' }).first().waitFor();
+      await key(page, 'Back to what waits').click();
+      await page.getByRole('button', { name: /^A Book it/ }).waitFor();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 90_000);
+
 /** Every distance on both large screens, light and dark. Only for a person to look at. */
 test.skipIf(!screenshots)(
   'pictures of every distance',
   async () => {
-    await withCanvas(askWeek, async (url) => {
-      for (const engine of [chromium, webkit])
-        for (const [width, height] of [
-          [1440, 900],
-          [2560, 1067],
-        ] as const)
-          for (const scheme of ['light', 'dark'] as const) {
-            const { browser, page } = await open(url, engine, { width, height, scheme });
-            const name = `${engine.name()}-${scheme}-${width}`;
-            for (const level of ['Card', 'Workbench', 'Topic', 'Area', 'All']) {
-              await ride(page, level);
-              await page.screenshot({
-                path: join(screenshots!, `${name}-${level.toLowerCase()}.png`),
-              });
+    for (const [what, ask] of [
+      ['week', askWeek],
+      ['rich', askRich],
+    ] as const)
+      await withCanvas(ask, async (url) => {
+        for (const engine of [chromium, webkit])
+          for (const [width, height] of [
+            [1440, 900],
+            [2560, 1067],
+          ] as const)
+            for (const scheme of ['light', 'dark'] as const) {
+              const { browser, page } = await open(url, engine, { width, height, scheme });
+              const name = `${what}-${engine.name()}-${scheme}-${width}`;
+              for (const level of ['Card', 'Workbench', 'Topic', 'Area', 'All']) {
+                await ride(page, level);
+                await page.screenshot({
+                  path: join(screenshots!, `${name}-${level.toLowerCase()}.png`),
+                });
+              }
+              await browser.close();
             }
-            await browser.close();
-          }
-    });
+      });
   },
-  180_000,
+  300_000,
 );

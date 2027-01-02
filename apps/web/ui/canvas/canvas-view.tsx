@@ -7,15 +7,14 @@ import { useLayer } from '../layers';
 import { CanvasBar, type BarProps } from './bar';
 import { DistanceSwitch, WorkThrough } from './distance';
 import { Field } from './field';
-import { laneOf } from './fields';
 import { OverviewLines } from './overview';
 import { Progress } from './progress';
 import { scopeName } from './scope';
 import { Stage } from './stage';
-import { tileId, tilesOf } from './tiles';
+import { tileId, tilesOf, type Tile } from './tiles';
 import { travel, useUndoKey, type Travel } from './travel';
 import type { Answers } from './use-decisions';
-import { useFar, type Far, type Spot } from './use-far';
+import { useFar, type Spot } from './use-far';
 import { usePinch } from './use-pinch';
 import { usePlaces } from './use-places';
 import { useStack, type Stack } from './use-stack';
@@ -67,18 +66,21 @@ function useWorld({ ports, narrow, signedIn }: CanvasViewProps, stack: Stack) {
   const tiles = places.canvas
     ? tilesOf({ lists: value, sheets, canvas: places.canvas, placeOf, now })
     : [];
-  const shown = stack.sheet ?? stack.decision;
-  const far = useFar(tiles, shown && tileId(shown));
+  const shown = stack.artifact ? undefined : (stack.sheet ?? stack.decision);
+  const current = stack.artifact ?? (shown && tileId(shown));
+  const far = useFar(tiles, current);
   if (narrow && far.look) far.ride(undefined);
-  return { places, tiles, far, shown };
+  const there = tiles.find((tile) => tile.id === current);
+  return { places, tiles, far, shown, there: there && spotOf(there) };
 }
 
-/** The topic of the tile that an element belongs to, if it belongs to one. */
-function spotUnder(far: Far, over: Element): Spot | undefined {
+const spotOf = ({ area, topic }: Tile): Spot => ({ area, topic });
+
+/** The topic of the window that an element belongs to, if it belongs to one. */
+function spotUnder(tiles: Tile[], over: Element): Spot | undefined {
   const id = over.closest<HTMLElement>('[data-tile]')?.dataset['tile'];
-  const rect = id ? far.layout.tiles.get(id) : undefined;
-  const lane = rect && laneOf(far.layout, rect);
-  return lane && { area: lane.area, topic: lane.topic };
+  const found = tiles.find((tile) => tile.id === id);
+  return found && spotOf(found);
 }
 
 function Header(
@@ -108,8 +110,8 @@ function Header(
 export function CanvasView(props: CanvasViewProps) {
   const { ports, answers, narrow, signedIn, inCall, status, bar } = props;
   const stack = useStack(ports, answers, signedIn);
-  const { places, tiles, far, shown } = useWorld(props, stack);
-  const travelling = travel({ stack, far, bench: answers.bench, shown });
+  const { places, tiles, far, shown, there } = useWorld(props, stack);
+  const travelling = travel({ stack, far, bench: answers.bench, shown, there });
   const { follow } = stack;
   const { ride } = far;
   const following = useCallback(
@@ -123,7 +125,7 @@ export function CanvasView(props: CanvasViewProps) {
   const canvas = useFittedCanvas();
   useLayer(() => stack.list(false), stack.listed);
   useUndoKey(canvas, far.look ? places.undo : undefined);
-  usePinch(far.element, (closer, over) => travelling.step(closer, spotUnder(far, over)));
+  usePinch(far.element, (closer, over) => travelling.step(closer, spotUnder(tiles, over)));
   const counter = <Counter stack={stack} above={!narrow} />;
   const work = <WorkThrough {...{ far, stack }} travel={travelling} />;
   return (
@@ -150,10 +152,10 @@ export function CanvasView(props: CanvasViewProps) {
             field={
               narrow ? null : (
                 <Field
-                  {...{ far, tiles }}
+                  {...{ ports, far, tiles }}
                   look={(level, spot) => travelling.to(level, spot)}
                   open={travelling.card}
-                  lay={places.lay}
+                  swap={places.swap}
                 />
               )
             }

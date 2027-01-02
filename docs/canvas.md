@@ -9,9 +9,9 @@ exist and nothing enters the inbox. Stored items, decisions and documents stay.
 
 The **canvas** holds the things that the user keeps in view in one working folder, across
 conversations and restarts. Each item has a short number. The user and other programs name it by that
-number. The page `/canvas` shows where things lie when the user looks from afar: a lane for each
-topic, its places read row by row from the top down. It does not show sizes, sets or texts of
-conversations yet.
+number. The page `/canvas` shows what waits when the user looks from afar: a window for each question,
+sheet and text with a topic, grouped by area and topic, the things of a topic in the order of their
+places read row by row from the top down. It does not show sizes or sets yet.
 
 A new artifact, decision or document waits in the **inbox** with a number, whoever created it. It stays there
 until someone opens it. The decisions of one edition of a series are one item, named `key#edition`.

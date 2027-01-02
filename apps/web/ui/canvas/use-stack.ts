@@ -58,6 +58,10 @@ function useWaiting(ports: Ports, signedIn: boolean) {
   };
 }
 
+/** The chosen ID, if it is one of this kind. */
+const ofKind = (chosen: { id: string } | undefined, prefix: string) =>
+  chosen?.id.startsWith(prefix) ? chosen.id : undefined;
+
 /** Which part is walked through and which card is shown. */
 interface View {
   scope?: Scope | undefined;
@@ -90,8 +94,7 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
   const gone = !!documents.data && !!chosen?.id.startsWith('doc_') && !sheet;
   if (gone) setChosen(undefined);
   else if (!chosen && !listed && order[0]) setChosen({ id: order[0], asked: false });
-  const asDecision = chosen?.id.startsWith('dec_') ? chosen.id : undefined;
-  const decision = useSelectedDecision(ports, query.data, asDecision);
+  const decision = useSelectedDecision(ports, query.data, ofKind(chosen, 'dec_'));
   const choose = (id: string | undefined) => setChosen(id ? { id, asked: true } : undefined);
 
   /** Shows what the call talks about, within the area or topic that it stays with. */
@@ -149,6 +152,8 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
     countIn: (part: Scope | undefined) => total.filter((id) => within(id, part)).length,
     decision,
     sheet,
+    /** A text of a conversation that lies on the canvas, opened to be read. */
+    artifact: ofKind(chosen, 'art_'),
     asked: !!chosen?.asked,
     parts,
     scope,

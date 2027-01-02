@@ -35,7 +35,7 @@ export function DistanceSwitch({ travel }: { travel: Travel }) {
 /** What waits in the part that is looked at from afar, and the way to walk through it. */
 export function WorkThrough({ far, stack, travel }: { far: Far; stack: Stack; travel: Travel }) {
   if (!far.look) return null;
-  const part = partOf(far.look, far.layout);
+  const part = partOf(far.look, far.areas);
   const name = part ? scopeName(part) : undefined;
   const count = stack.countIn(part);
   if (!count)

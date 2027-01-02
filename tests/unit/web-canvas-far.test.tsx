@@ -89,10 +89,11 @@ const distance = (name: string) =>
 const far = () => document.querySelector<HTMLElement>('[aria-label="Fields"]')!;
 const cardLayer = () => document.querySelector<HTMLElement>('[data-stage] > .ride')!;
 const tile = (n: number) => far().querySelector<HTMLElement>(`[data-tile="${decisionId(n)}"]`)!;
+const windowOf = (one: HTMLElement) => one.parentElement!;
 function places(): Record<string, string> {
   const found: Record<string, string> = {};
   for (const one of far().querySelectorAll<HTMLElement>('[data-tile]'))
-    found[one.dataset['tile']!] = `${one.style.left} ${one.style.top}`;
+    found[one.dataset['tile']!] = `${windowOf(one).style.left} ${windowOf(one).style.top}`;
   return found;
 }
 const title = () => document.querySelector('h2[tabindex]')?.textContent;
@@ -120,8 +121,6 @@ beforeAll(() => {
   });
 });
 
-const scale = () => Number(/scale\(([\d.]+)\)/.exec(far().style.transform)![1]);
-
 async function send(target: Element, event: Event) {
   await act(async () => {
     target.dispatchEvent(event);
@@ -130,34 +129,46 @@ async function send(target: Element, event: Event) {
   await settle();
 }
 
-const pointer = (type: string, clientY: number) =>
-  new PointerEvent(type, { bubbles: true, button: 0, clientX: 10, clientY, pointerId: 1 });
+const pointer = (type: string, at: { x: number; y: number }) =>
+  new PointerEvent(type, { bubbles: true, button: 0, clientX: at.x, clientY: at.y, pointerId: 1 });
 
-/** Takes a tile up and lets it go `dy` further down. */
-async function drag(n: number, dy: number, release = true) {
-  await send(tile(n), pointer('pointerdown', 100));
-  await send(tile(n), pointer('pointermove', 100 + dy));
-  if (release) await send(tile(n), pointer('pointerup', 100 + dy));
+const centre = (n: number) => {
+  const { left, top, width, height } = windowOf(tile(n)).style;
+  return {
+    x: Number.parseFloat(left) + Number.parseFloat(width) / 2,
+    y: Number.parseFloat(top) + Number.parseFloat(height) / 2,
+  };
+};
+
+/** Takes a window up and lets it go where another one lies. */
+async function drag(n: number, onto: number, release = true) {
+  const [from, to] = [centre(n), centre(onto)];
+  await send(tile(n), pointer('pointerdown', from));
+  await send(tile(n), pointer('pointermove', to));
+  if (release) await send(tile(n), pointer('pointerup', to));
 }
 
-test('each look draws the world nearer than the one farther out', async () => {
+const width = (n: number) => Number.parseFloat(windowOf(tile(n)).style.width);
+
+test('each look gives what it is about more room and puts the rest beside the stage', async () => {
   await render();
   await click(distance('All'));
-  const all = scale();
+  const all = width(2);
+  expect(far().querySelectorAll('[data-gone]')).toHaveLength(0);
   await click(distance('Area'));
-  const area = scale();
+  expect(width(1)).toBeGreaterThan(all);
+  expect(far().querySelectorAll('[data-gone]')).toHaveLength(3);
   await click(distance('Topic'));
-  expect(area).toBeGreaterThanOrEqual(all);
-  expect(scale()).toBeGreaterThanOrEqual(area);
+  expect(windowOf(tile(2)).dataset['gone']).toBeDefined();
   await click(distance('Card'));
   expect(far().inert).toBe(true);
 });
 
-test('a dragged tile trades with the tile at the target, by one command', async () => {
+test('a window dragged onto another of its topic trades with it, by one command', async () => {
   const value = await render();
   await click(distance('All'));
   const before = places();
-  await drag(2, 124);
+  await drag(2, 3);
   expect(value.commands).toMatchObject([{ action: 'swap', items: [2, 3] }]);
   // The click that ends a drag opens nothing.
   await click(tile(2));
@@ -165,31 +176,25 @@ test('a dragged tile trades with the tile at the target, by one command', async 
   expect(before).not.toEqual({});
 });
 
-test('a tile moves to a free place of its topic, and a lost answer is asked for once more', async () => {
+test('a lost answer to a swap is asked for once more', async () => {
   const value = await render();
-  value.canvasItems = [item(1, 0), item(2, 0), item(3, 64), item(4, 0)];
-  await act(async () => {
-    value.events().event({ type: 'canvas.changed', seq: 3, folder: '/work/inventory' } as never);
-    await Promise.resolve();
-  });
-  await settle();
   const asked: string[] = [];
   value.ports.api.canvasCommand = (command) => {
-    asked.push(`${command.action} ${command.x} ${command.y} ${command.request_id}`);
+    asked.push(`${command.action} ${command.request_id}`);
     return Promise.reject(new Error('offline'));
   };
   await click(distance('All'));
-  await drag(2, 124);
+  await drag(3, 2);
   expect(asked).toHaveLength(2);
-  expect(asked[0]).toStartWith('move 32 0 ');
+  expect(asked[0]).toStartWith('swap ');
   expect(asked[1]).toBe(asked[0]);
 });
 
-test('Escape puts a dragged tile back, and nothing is sent', async () => {
+test('Escape puts a dragged window back, and nothing is sent', async () => {
   const value = await render();
   await click(distance('All'));
   const before = places();
-  await drag(2, 124, false);
+  await drag(2, 3, false);
   expect(places()).not.toEqual(before);
   await press('Escape', document.body, { metaKey: false });
   expect(places()).toEqual(before);
@@ -247,11 +252,13 @@ test('from afar no card shows anything, and a ride loads none anew', async () =>
   expect(document.querySelector('h2[tabindex]')).toBe(heading);
 });
 
-test('each topic with one thing names itself, a fuller one has a heading', async () => {
+test('a window names its topic, and a topic with more than one has a heading', async () => {
   await render();
   await click(distance('All'));
-  expect(tile(1).textContent).toStartWith('Fair');
-  expect(tile(2).textContent).not.toContain('Roof');
+  expect(windowOf(tile(1)).textContent).toContain('Fair');
+  // One sender alone is not named on every window.
+  expect(windowOf(tile(2)).textContent).toContain('Roof');
+  expect(windowOf(tile(2)).textContent).not.toContain(waiting[1]!.principal);
   expect(button('Roof · 2')).toBeDefined();
   expect(button('Private · 3')).toBeDefined();
 });
@@ -337,7 +344,11 @@ test('what arrives while the user looks from afar moves no tile', async () => {
     await Promise.resolve();
   });
   await settle();
-  expect(places()).toMatchObject(before);
-  expect(Object.keys(places())).toHaveLength(5);
+  expect(places()).toEqual(before);
   expect(far().dataset['field']).toBe('all');
+  // It counts at once and gets its window with the next ride.
+  expect(button('Private · 4')).toBeDefined();
+  await click(distance('Card'));
+  await click(distance('All'));
+  expect(Object.keys(places())).toHaveLength(5);
 });

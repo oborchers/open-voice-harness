@@ -1,14 +1,15 @@
 import type { CanvasCommand, CanvasResult } from '@ovh/core/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Ports } from '../hooks';
-import { placeOf } from './fields';
 import type { Tile } from './tiles';
 
 const placesKey = ['canvas-places'] as const;
 
-const movedTo = (item: CanvasResult['items'][number], slot: number) => ({
+type Item = CanvasResult['items'][number];
+
+const movedTo = (item: Item, place: NonNullable<Tile['place']>) => ({
   ...item,
-  views: item.views.map((view) => (view.class === 'desk' ? { ...view, ...placeOf(slot) } : view)),
+  views: item.views.map((view) => (view.class === 'desk' ? { ...view, ...place } : view)),
 });
 
 /** The places of the canvas, and the two ways the user changes them: a drag and its undo. */
@@ -32,37 +33,30 @@ export function usePlaces({ api, env }: Ports, enabled: boolean) {
     await client.invalidateQueries({ queryKey: placesKey });
   }
 
-  /**
-   * Lays a tile of the slot `from` into the slot `to` of its lane. Another tile there takes the
-   * place that it leaves.
-   */
-  function lay(tile: Tile, { from, to }: { from: number; to: number }, there: Tile | undefined) {
-    const item = tile.item!;
-    const other = there?.item;
-    const moves = new Map([[item, to]]);
-    if (other !== undefined) moves.set(other, from);
-    // The tiles stand where they were dropped while the server takes the command.
+  /** Lets two windows of one topic trade their places. */
+  function swap(first: Tile, second: Tile) {
+    const moves = new Map([
+      [first.item, second.place],
+      [second.item, first.place],
+    ]);
+    // The windows stand where they were dropped while the server takes the command.
     client.setQueryData<CanvasResult>(
       placesKey,
       (all) =>
         all && {
           ...all,
           items: all.items.map((one) => {
-            const slot = one.number === undefined ? undefined : moves.get(one.number);
-            return slot === undefined ? one : movedTo(one, slot);
+            const place = moves.get(one.number);
+            return place ? movedTo(one, place) : one;
           }),
         },
     );
-    void send(
-      other === undefined
-        ? { action: 'move', item, ...placeOf(to) }
-        : { action: 'swap', items: [item, other] },
-    );
+    void send({ action: 'swap', items: [first.item!, second.item!] });
   }
 
   return {
     canvas: query.data,
-    lay,
+    swap,
     /** Takes back the last arrangement of the user. */
     undo: () => void send({ action: 'undo', by: 'user' }),
   };

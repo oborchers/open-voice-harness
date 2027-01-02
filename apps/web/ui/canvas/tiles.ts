@@ -4,22 +4,41 @@ import {
   type Decision,
   type Document as Sheet,
 } from '@ovh/core/contracts';
-import type { Lying } from './fields';
-import { letter, needsAnswer, overdue, stamp, type Lists } from './model';
+import { laneKey, type Lying } from './fields';
+import { tallness } from './window-size';
+import { letter, needsAnswer, overdue, referenced, senderName, stamp, type Lists } from './model';
 import type { Placed } from './scope';
 
-/** One thing as it shows from afar: where it lies and what its tile says. */
+/** What a window shows below its words: referenced things, facts or the beginning of a text. */
+interface Basis {
+  refs: string[];
+  facts?: { label: string; value: string }[] | undefined;
+  text?: string | undefined;
+}
+
+/** One thing as it shows from afar: where it lies and what its window shows. */
 export interface Tile extends Lying {
-  /** The card that a press on the tile opens. */
+  /** The card that a press on the window opens. */
   open: string;
   /** The item of the canvas, which a drag moves. Absent until the canvas listed it. */
   item?: number | undefined;
   number?: number | undefined;
+  /** A question waits for an answer, a sheet to be read; a text of a conversation only lies there. */
+  kind: 'question' | 'sheet' | 'text';
   title: string;
+  /** Who brought it. */
+  sender?: string | undefined;
   note: string | undefined;
-  /** How many of its questions wait for the user. A tile with none only lies there. */
+  recommendation?: string | undefined;
+  options?: { label: string; recommended: boolean }[] | undefined;
+  basis: Basis;
+  /** How many of its questions wait for the user. A window with none only lies there. */
   waiting: number;
   late?: boolean | undefined;
+  /** An older text of its topic, which shows only when the user looks at the topic. */
+  older?: boolean | undefined;
+  /** With a newest text: how many older ones its topic holds. */
+  more?: number | undefined;
 }
 
 export interface Source {
@@ -30,8 +49,11 @@ export interface Source {
   now: number;
 }
 
+/** How many texts of a topic lie beside what waits. The others show with the topic alone. */
+const newest = 3;
+
 /**
- * The name under which the canvas shows a question or a sheet, and so the one of its tile: an
+ * The name under which the canvas shows a question or a sheet, and so the one of its window: an
  * edition of a series is one.
  */
 export function tileId(shown: Decision | Sheet): string {
@@ -39,19 +61,26 @@ export function tileId(shown: Decision | Sheet): string {
   return series ? `${series.key}#${series.edition}` : shown.id;
 }
 
-function recommended({ content }: Decision): string | undefined {
-  const options = content.options ?? [];
-  const at = options.findIndex(({ id }) => id === content.recommended);
-  if (at < 0 || content.form === 'approval') return;
-  return `Recommended: ${letter(at)} ${options[at]!.label}`;
+const shownRef = /^(art|upl|doc)_/;
+
+function basisOf({ content }: Decision): Basis {
+  const refs = referenced(content)
+    .map(({ id }) => id)
+    .filter((id) => shownRef.test(id));
+  const { details = [], approval, context } = content;
+  if (approval) {
+    const facts = approval.details ?? [];
+    return { refs, text: approval.text, ...(facts.length && { facts: [...facts] }) };
+  }
+  return { refs, ...(details.length ? { facts: [...details] } : { text: context }) };
 }
 
-/** The one line under the title. */
+/** Until when a question waits, or why it only lies there. */
 function noteOf(decision: Decision, now: number): string | undefined {
   if (decision.state === 'clarifying') return 'You asked back';
   if (!needsAnswer(decision, now)) return 'Later';
   const { deadline } = decision.content;
-  if (!deadline) return recommended(decision);
+  if (!deadline) return;
   return `${overdue(decision, now) ? 'Overdue since' : 'Due'} ${stamp(deadline)}`;
 }
 
@@ -60,6 +89,12 @@ function titleOf({ content }: Decision, members: number): string {
   if (!series) return question;
   return `${series.title ?? question} (${members})`;
 }
+
+const choices = ({ content }: Decision) =>
+  content.options?.map(({ id, label }, at) => ({
+    label: `${letter(at)} ${label}`,
+    recommended: content.form !== 'approval' && id === content.recommended,
+  }));
 
 type ItemOf = (ref: string) => CanvasResult['items'][number] | undefined;
 
@@ -71,7 +106,7 @@ function placed(item: ReturnType<ItemOf>) {
 }
 
 /**
- * The listed questions by their tile. An edition of a series is one tile, also when its members
+ * The listed questions by their window. An edition of a series is one, also when its members
  * stand in different lists.
  */
 function byTile({ toDecide, asked, later }: Lists): Decision[][] {
@@ -86,11 +121,12 @@ function questionTile(members: Decision[], item: ItemOf, { placeOf, now }: Sourc
   const ref = tileId(first);
   const found = item(ref);
   // The canvas keeps an edition of a series in the topic that it was first named with, also after
-  // that question is answered, so its tile never changes the lane.
+  // that question is answered, so its window never changes the place.
   const stands =
     first.content.series && found
       ? { area: found.area, topic: found.topic ?? '' }
       : placeOf(first.id);
+  const basis = basisOf(first);
   return {
     id: ref,
     open: first.id,
@@ -99,8 +135,21 @@ function questionTile(members: Decision[], item: ItemOf, { placeOf, now }: Sourc
     ...stands,
     ...placed(found),
     number: found?.number ?? first.number,
+    kind: 'question',
     title: titleOf(first, members.length),
+    sender: senderName(first),
     note: noteOf(first, now),
+    recommendation: first.content.recommendation,
+    options: choices(first),
+    basis,
+    tall: tallness({
+      question: titleOf(first, members.length),
+      recommendation: first.content.recommendation,
+      options: choices(first),
+      facts: basis.facts,
+      text: basis.text,
+      shown: basis.refs.length,
+    }),
     waiting: members.filter((one) => needsAnswer(one, now)).length,
     late: overdue(first, now),
   };
@@ -108,6 +157,7 @@ function questionTile(members: Decision[], item: ItemOf, { placeOf, now }: Sourc
 
 function sheetTile(sheet: Sheet, item: ItemOf, { placeOf }: Source): Tile {
   const found = item(sheet.id);
+  const basis = { refs: sheet.refs.filter((id) => shownRef.test(id)), text: sheet.text };
   return {
     id: sheet.id,
     open: sheet.id,
@@ -116,20 +166,56 @@ function sheetTile(sheet: Sheet, item: ItemOf, { placeOf }: Source): Tile {
     ...placeOf(sheet.id),
     ...placed(found),
     number: found?.number,
+    kind: 'sheet',
     title: sheet.title,
+    sender: sheet.sender,
     note: 'To read',
+    basis,
+    tall: tallness({ text: sheet.text, shown: 0 }),
     waiting: 1,
   };
 }
 
-/** The topics of the canvas in the order of their first use, which the lanes follow. */
+/**
+ * The texts of conversations that have a topic, newest first: their IDs are in the order in which
+ * they were made. What a question or sheet already shows is not shown twice.
+ */
+function textTiles(canvas: CanvasResult | undefined, shown: ReadonlySet<string>): Tile[] {
+  const texts = (canvas?.items ?? [])
+    .filter((one) => one.kind === 'artifact' && one.topic && !shown.has(one.ref))
+    .sort((a, b) => b.ref.localeCompare(a.ref));
+  const tiles = texts.map((one): Tile => ({
+    id: one.ref,
+    open: one.ref,
+    area: one.area,
+    topic: one.topic!,
+    ...placed(one),
+    number: one.number,
+    kind: 'text',
+    title: one.title,
+    sender: one.sender,
+    note: undefined,
+    basis: { refs: [one.ref] },
+    tall: tallness({ shown: 1 }),
+    waiting: 0,
+  }));
+  const lanes = new Map<string, Tile[]>();
+  for (const one of tiles) lanes.set(laneKey(one), [...(lanes.get(laneKey(one)) ?? []), one]);
+  for (const lane of lanes.values()) {
+    for (const one of lane.slice(newest)) one.older = true;
+    if (lane.length > newest) lane[0]!.more = lane.length - newest;
+  }
+  return tiles;
+}
+
+/** The topics of the canvas in the order of their first use, which the fields follow. */
 function byTopic(canvas: CanvasResult | undefined) {
   const order = new Map(canvas?.topics?.map(({ topic }, at) => [topicKey(topic), at]));
   return (a: Tile, b: Tile) =>
     (order.get(topicKey(a.topic)) ?? order.size) - (order.get(topicKey(b.topic)) ?? order.size);
 }
 
-/** What lies on the canvas: every question that is not answered, and every sheet to read. */
+/** What lies on the canvas: what is not answered, what is to read and the texts of the topics. */
 export function tilesOf(source: Source): Tile[] {
   const { lists, sheets, canvas } = source;
   const items = new Map(canvas?.items.map((one) => [one.ref, one]));
@@ -143,5 +229,6 @@ export function tilesOf(source: Source): Tile[] {
     ...sheets.map((sheet) => ({ tile: sheetTile(sheet, item, source), at: sheet.created_at })),
   ];
   tiles.sort((a, b) => a.at.localeCompare(b.at));
-  return tiles.map(({ tile }) => tile).sort(byTopic(canvas));
+  const shown = new Set(tiles.flatMap(({ tile }) => tile.basis.refs));
+  return [...tiles.map(({ tile }) => tile), ...textTiles(canvas, shown)].sort(byTopic(canvas));
 }

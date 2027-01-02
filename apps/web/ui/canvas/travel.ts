@@ -1,6 +1,5 @@
 import type { Decision, Document as Sheet } from '@ovh/core/contracts';
 import { useEffect, type RefObject } from 'react';
-import { areaKey, type Layout } from './fields';
 import type { Scope } from './scope';
 import type { BenchStore } from './use-bench';
 import { dragging } from './use-drag';
@@ -12,13 +11,13 @@ export type Distance = 'card' | 'bench' | Level;
 
 export const distances: Distance[] = ['card', 'bench', 'topic', 'area', 'all'];
 
-/** The part of the stack that a look is about. */
-export function partOf({ level, spot }: Look, layout: Layout): Scope | undefined {
+/** The part of the stack that a look is about, among so many areas. */
+export function partOf({ level, spot }: Look, areas: number): Scope | undefined {
   if (level === 'all' || !spot) return;
   if (level === 'topic') return { area: spot.area, topic: spot.topic ?? '' };
   if (spot.area !== undefined) return { area: spot.area };
   // "Other" is a part only beside areas. Alone it is everything.
-  return layout.areas.some((area) => area.key !== areaKey(undefined)) ? {} : undefined;
+  return areas > 1 ? {} : undefined;
 }
 
 /** How far to look from at a part of the stack. */
@@ -33,23 +32,24 @@ interface Travelling {
   bench: BenchStore;
   /** The question or sheet whose card is shown. */
   shown: Decision | Sheet | undefined;
+  /** Where what the card shows lies, if it lies anywhere. */
+  there: Spot | undefined;
 }
 
 const question = (shown: Travelling['shown']) =>
   shown && 'revision' in shown && 'state' in shown && 'content' in shown ? shown.id : undefined;
 
 /** Which distances there are from here, and the rides between them. */
-export function travel({ stack, far, bench, shown }: Travelling) {
+export function travel({ stack, far, bench, shown, there }: Travelling) {
   const id = stack.listed ? undefined : question(shown);
-  const here: Spot | undefined = far.look?.spot ?? (shown && stack.placeOf(shown.id));
+  const here = far.look?.spot ?? there;
   const at: Distance = far.look?.level ?? (id && bench.on(id) ? 'bench' : 'card');
-  const areas = far.layout.areas.length > 1;
   const open: Record<Distance, boolean> = {
     card: true,
     bench: !!id,
     topic: !!here && here.topic !== undefined,
-    area: !!here && (here.area !== undefined || areas),
-    all: far.layout.areas.length > 0,
+    area: !!here && (here.area !== undefined || far.areas > 1),
+    all: far.areas > 0,
   };
   const to = (distance: Distance, spot: Spot | undefined = here) => {
     if (distance === 'card' || distance === 'bench') {
