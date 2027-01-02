@@ -280,6 +280,15 @@ test('one area is walked through from afar, and all else stays where it was', as
 
   await click(distance('All'));
   expect(places()).toEqual({ [decisionId(1)]: before });
+  // The empty area keeps its place and says that it is done.
+  await click(button('Private'));
+  await click([...far().querySelectorAll('button')].find((one) => one.textContent === 'Private')!);
+  expect(text()).toContain('Private is done.');
+  await click(button('Everything'));
+  await click('Work through everything, 1');
+  await click('AFirst');
+  await click(distance('All'));
+  expect(text()).toContain('Nothing is waiting for you.');
 });
 
 test('a press on a tile opens its card', async () => {
