@@ -42,6 +42,7 @@ interface Reply {
   not_sent?: string;
   decision?: Spoken;
   decisions?: { open: number; next: Spoken[] };
+  unshown?: { question: string; tell_the_caller: string };
   sheets?: Spoken[] | { open: number };
   waiting_elsewhere?: string[];
   due_elsewhere?: Spoken[];
@@ -121,19 +122,38 @@ test('listing shows the first on screen, and an answer shows the next', () => {
   expect(answer(second.id, { option_ids: ['skip'] })).toMatchObject({ open: 0, next: null });
 });
 
-test('nothing is answered that was not shown or that changed since', () => {
-  const { put, brief, read, answer, decisions, presented } = call();
+test('a decision not yet shown is answered by its number, said back and can be changed', () => {
+  const { put, answer, decisions } = call();
   const { id } = put();
-  // The state names it, which shows nothing.
-  brief();
-  expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('not shown yet');
-  expect(presented.at(-1)).toMatchObject({ ref: id });
-  // Refused, it is on screen now, so the next answer stands.
+  const reply = answer('1', { option_ids: ['book'], text: 'yes, book it' });
+  expect(reply.unshown).toMatchObject({
+    question: choice.question,
+    stored_answer: { kind: 'answer', options: ['Book it'], words: 'yes, book it' },
+  });
+  expect(reply.unshown!.tell_the_caller).toContain('correct');
+  expect(answer('1', { option_ids: ['skip'] }).sent).toMatchObject({ state: 'answered' });
+  expect(decisions.get(folder, id).answer).toMatchObject({ option_ids: ['skip'] });
+});
+
+test('a question that changed since it was shown is not answered', () => {
+  const { put, read, answer, decisions } = call();
+  const { id } = put();
+  expect(read(id).question).toBe(choice.question);
   put({ question: 'Do we book the larger stand?' });
   expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('has changed');
   expect(decisions.get(folder, id).state).toBe('open');
-  read(id);
-  expect(answer(id, { option_ids: ['book'] }).sent).toMatchObject({ state: 'answered' });
+  // Refused, it was shown anew, so the next answer stands.
+  expect(answer(id, { option_ids: ['book'] })).not.toHaveProperty('unshown');
+});
+
+test('an approval that was not shown is shown first and takes no yes', () => {
+  const { put, answer, decisions, presented } = call();
+  const { id } = put(approval);
+  const refused = answer('1', { option_ids: ['send'] });
+  expect(refused.not_sent).toContain('approval was not shown');
+  expect(presented.at(-1)).toMatchObject({ ref: id });
+  expect(decisions.get(folder, id).state).toBe('open');
+  expect(answer('1', { option_ids: ['send'] }).sent).toMatchObject({ state: 'answered' });
 });
 
 test('an approval that no screen showed is read aloud first', () => {

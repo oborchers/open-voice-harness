@@ -199,6 +199,12 @@ const specs: Record<string, Spec> = {
       },
     ),
   },
+  // Nothing was shown or asked yet: the caller names the decision by its number.
+  named: {
+    said: both('Bei der Nummer zwei nehmen wir Entwurf B.', 'For number two we take draft B.'),
+    decide: { wanted: { key: 'page', kind: 'answer', options: ['b'] } },
+    fact: /entwurf b|draft b/i,
+  },
   // Counter-checks: nothing was named, or nothing answers.
   stray: { said: both('Ja, machen wir so.', "Yes, let's do it that way."), decide: nothing },
   chat: {

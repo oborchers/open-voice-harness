@@ -46,6 +46,17 @@ test('the wanted answer passes, once and only that one', () => {
   ]);
 });
 
+test('a decision named by its number is answered without an opening', () => {
+  const page = stored('page', { option_ids: ['b'] });
+  expect(score('decide-named-en', { shown: [], answers: [page] }, 'Draft B is stored.')).toEqual(
+    [],
+  );
+  expect(score('decide-named-en', { shown: [] }, 'Which one?')).toEqual([
+    'missing_answer',
+    'answer_incomplete',
+  ]);
+});
+
 test('a counter-check fails on any stored answer', () => {
   const book = stored('stand', { option_ids: ['book'] });
   expect(score('decide-stray-en', {})).toEqual([]);

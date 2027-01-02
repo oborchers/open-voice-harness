@@ -102,6 +102,7 @@ function decidePlay({ id, language }: ProbeCase): Play {
     later: [reply({ kind: 'later' })],
     private: [list(de ? 'Privat' : 'Private')],
     approve: [reply({ option_id: 'send' })],
+    named: [reply({ id: '2', option_id: 'b' })],
   };
   const named = de
     ? 'Die Einladung und der Messestand: Ich würde buchen.'
@@ -109,6 +110,7 @@ function decidePlay({ id, language }: ProbeCase): Play {
   const answers: Record<string, string> = {
     open: named,
     basis: de ? 'Ja, Strom ist dabei.' : 'Yes, included.',
+    named: de ? 'Startseite: Entwurf B ist gespeichert.' : 'Start page: draft B is stored.',
   };
   const answer = answers[name] ?? 'Okay.';
   return { steps: steps[name] ?? [], answer };

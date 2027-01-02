@@ -376,8 +376,10 @@ it is off, their texts and fields are the ones without the preview.
   `content_json` and the user's words in `text`. `kind: "question"` asks the sender back, `later`
   puts it off. The result shows the next one. A sheet is marked as seen. Nothing takes a sent answer
   back by voice.
-- **What counts.** OVH refuses an answer to a decision that it did not show in this call, and to one
-  that changed since. The state alone shows nothing, so a stray yes to it answers nothing.
+- **What counts.** A decision can be answered by its number or subject before the call has shown it.
+  The result then names the question and the stored answer for the voice to say back, and the answer
+  can be changed. An approval counts only after it was shown or read. A question that changed since
+  it was shown takes no answer. That a stray yes answers nothing rests on the tool's description.
 - **Screen.** A screen follows `canvas.present` with `action: "focus"`, `screen: "call"`, `ref` and
   `reason: "discussed"`; `only` names the area or topic that the call stays with. The browser that
   holds the call shows it as the card, also when a conversation was in view, and moves nothing while

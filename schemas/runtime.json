@@ -15912,7 +15912,7 @@
     },
     "answer": {
       "input": "PreviewAnswerInput",
-      "description": "A dec_ ID or a number answers that decision, only with what the caller just said about it. A plain yes picks the recommended option only if you named that recommendation to them; otherwise ask which option. Their own words beside a choice, such as yes but later in the week, go in text. When they ask something that its content answers, answer them yourself and send nothing. A doc_ ID or number alone marks that sheet as seen. The result gives the next decision, already on screen: go on with it. A sent answer cannot be taken back, so never offer that; except after an approval, a new answer replaces it."
+      "description": "A dec_ ID or a number answers that decision, only with what the caller just said about it. Answer only when the caller means one particular decision: they name it by number or subject, or they answer what you just said about it. A yes or a remark that points at none answers nothing: ask which one. It need not have been shown. A plain yes picks the recommended option only if you named that recommendation to them; otherwise ask which option. Their own words beside a choice, such as yes but later in the week, go in text. When they ask something that its content answers, answer them yourself and send nothing. A doc_ ID or number alone marks that sheet as seen. The result gives the next decision, already on screen: go on with it. A sent answer cannot be taken back, so never offer that; except after an approval, a new answer replaces it."
     }
   },
   "x-typed-tools": {

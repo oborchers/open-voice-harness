@@ -12,7 +12,7 @@ import type { Clock } from '../contracts';
 import { DocumentMissing, type Documents } from '../canvas';
 import { DecisionMissing, DecisionRefused, type Decisions } from '../decision';
 import { DeskCalls, type DeskCallState } from './desk-call';
-import { decisionLineOf, decisionOf, sheetLineOf, sheetOf } from './desk-view';
+import { decisionLineOf, decisionOf, sheetLineOf, sheetOf, unshownOf } from './desk-view';
 
 export interface DeskPorts {
   db: DatabasePort;
@@ -171,11 +171,11 @@ export class Desk {
   private decide(folder: string, decision: Decision, input: DeskAnswer): object {
     const call = this.calls.of(folder);
     const known = call.given.get(decision.id);
-    // The user can only have answered what was on screen and what the model had in full. The state
-    // alone does neither, so a yes to it answers nothing.
+    // An approval counts only for content that was shown or read aloud. Any other decision may be
+    // answered by its number or subject before the call has shown it, and the answer can be changed.
     const unread =
       known === undefined
-        ? 'This decision was not shown yet.'
+        ? decision.content.approval && 'This approval was not shown yet.'
         : known.revision !== decision.revision || known.fingerprint !== decision.fingerprint
           ? 'The question or its content has changed.'
           : undefined;
@@ -192,8 +192,10 @@ export class Desk {
       if (!(error instanceof DecisionRefused)) throw error;
       return this.unsent(folder, call, error.decision, error.message);
     }
+    if (answered.number) call.numbers.set(String(answered.number), answered.id);
     return {
       sent: { number: answered.number, id: answered.id, state: answered.state },
+      ...(known === undefined && { unshown: unshownOf(answered) }),
       ...this.following(folder, call, answered.id),
     };
   }

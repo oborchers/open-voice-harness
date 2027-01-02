@@ -159,6 +159,7 @@ only when asked for. None has run against a paid provider yet.
 | ------------------------------------------- | -------------------------------------------------------- |
 | what is up                                  | the most urgent decision is on screen, nothing is stored |
 | yes, another option                         | exactly that option is stored                            |
+| an option for a number that was never shown | that option is stored and said back                      |
 | yes, but with a condition                   | the option and the condition are stored                  |
 | a question that the content answers         | the answer names the fact, nothing is stored             |
 | a question for the sender, later            | `question` or `later` is stored                          |

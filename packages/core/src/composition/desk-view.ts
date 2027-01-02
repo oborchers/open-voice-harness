@@ -58,6 +58,24 @@ export function decisionOf(decision: Decision, visible: boolean) {
   });
 }
 
+/** An answer to a decision that the call had not shown is said back, so that it can be corrected. */
+export function unshownOf({ content, answer }: Decision) {
+  const chosen = answer?.option_ids?.map(
+    (id) => content.options?.find((option) => option.id === id)?.label ?? id,
+  );
+  return {
+    question: clip(content.question, 300),
+    stored_answer: given({
+      kind: answer?.kind,
+      options: chosen,
+      values: answer?.values,
+      words: answer?.text,
+    }),
+    tell_the_caller:
+      'They had not seen this one. Say the question and the stored answer in a few words, so that they can correct it.',
+  };
+}
+
 export function sheetLineOf({ id, number, title, area, topic }: Document) {
   return given({ number, id, title: clip(title, 200), area, topic });
 }
