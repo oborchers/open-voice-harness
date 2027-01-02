@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### See everything from afar and ride there
+
+- On a large screen the switch at the top right names five distances: "Card", "Workbench", "Topic", "Area" and "All". From afar each area is a box, each topic a lane and each question or sheet a tile. Two fingers on a trackpad ride one distance.
+- From afar, "Work through Private, 3" walks through that part card by card. A press on a tile opens its card, and a line of the overview moves the view along.
+- Drag a tile within its topic to change the order. Another tile there takes its place. Cmd or Ctrl and Z take your last arrangement back.
+- Nothing moves while you look: what arrives fills a free place or waits for the next ride. Answered tiles leave their place empty until you open the page again.
+- A card that is not in view counts as not shown. A ride loads no page anew and keeps what you typed.
+- `swap` also trades two items that wait unopened in their places, and opens them.
+
 ### Take a card apart on the workbench
 
 - On a large screen the canvas has a switch "Card" and "Workbench" at the top right. On the workbench the question with its answers, the facts, texts, pictures, PDFs and pages are parts of their own. Take a part by its head to move it, drag its corner to resize it, and put it away and bring it back.

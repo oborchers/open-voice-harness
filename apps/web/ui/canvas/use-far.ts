@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { close, frameOn, type Camera, type Size } from './camera';
 import {
   areaKey,
@@ -41,12 +41,11 @@ function framed({ level, spot }: Look, layout: Layout): Rect {
   return area.lanes.find((lane) => lane.key === key)?.rect ?? area.rect;
 }
 
-/** The size of the stage, which the cameras are made for. */
-function useStageSize(): [RefObject<HTMLDivElement | null>, Size] {
-  const stage = useRef<HTMLDivElement>(null);
+/** The stage and its size, which the cameras are made for. A narrow window has no stage. */
+function useStage() {
+  const [element, stage] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    const element = stage.current;
     if (!element) return;
     const measure = () => {
       const { clientWidth: w, clientHeight: h } = element;
@@ -56,8 +55,8 @@ function useStageSize(): [RefObject<HTMLDivElement | null>, Size] {
     const watch = new ResizeObserver(measure);
     watch.observe(element);
     return () => watch.disconnect();
-  }, []);
-  return [stage, size];
+  }, [element]);
+  return { element, stage, size };
 }
 
 interface Kept {
@@ -75,7 +74,7 @@ const rest: Camera = { x: 0, y: 0, k: 1 };
  */
 export function useFar(things: readonly Lying[], shown: string | undefined) {
   const [look, setLook] = useState<Look>();
-  const [stage, size] = useStageSize();
+  const { element, stage, size } = useStage();
   // The kind of screen is taken once, when the page is opened.
   const [across] = useState(() => lanesAcross({ w: window.innerWidth, h: window.innerHeight }));
   const [kept, setKept] = useState<Kept>({ shape: empty, ride: '', camera: rest });
@@ -95,7 +94,7 @@ export function useFar(things: readonly Lying[], shown: string | undefined) {
     ...tile,
   };
   const at = size.w && home.w ? close(home, size) : rest;
-  return { look, ride: setLook, layout, camera, at, stage, size };
+  return { look, ride: setLook, layout, camera, at, element, stage, size };
 }
 
 export type Far = ReturnType<typeof useFar>;

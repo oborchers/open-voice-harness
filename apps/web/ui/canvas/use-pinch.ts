@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import { typing } from '../../platform/typing';
 import { dragging } from './use-drag';
 
@@ -8,13 +8,12 @@ const rest = 450;
 type Step = (closer: boolean, over: Element) => void;
 
 /** Two fingers on the stage ride one distance: apart is closer, together is farther. */
-export function usePinch(stage: RefObject<HTMLElement | null>, step: Step): void {
+export function usePinch(element: HTMLElement | null, step: Step): void {
   const latest = useRef(step);
   useEffect(() => {
     latest.current = step;
   });
   useEffect(() => {
-    const element = stage.current;
     if (!element) return;
     let turned = 0;
     let until = 0;
@@ -51,5 +50,5 @@ export function usePinch(stage: RefObject<HTMLElement | null>, step: Step): void
       for (const [type, listener] of listeners)
         element.removeEventListener(type, listener as EventListener);
     };
-  }, [stage]);
+  }, [element]);
 }
