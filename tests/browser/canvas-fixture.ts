@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 const options = (first: string, second: string) => [
   { id: 'A', label: first },
   { id: 'B', label: second },
@@ -161,6 +162,60 @@ export async function askSized(url: string): Promise<void> {
     // The stack follows the time of arrival.
     await Bun.sleep(2);
   }
+}
+
+/** The sender uploads a file for the folder, without a conversation and without a browser. */
+async function upload(url: string, name: string, text: string): Promise<string> {
+  const bytes = Buffer.from(text);
+  const ticket = await call(url, '/v1/files', 'POST', {
+    basis: true,
+    name,
+    media_type: 'text/html',
+    size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  await fetch(ticket['upload_url'] as string, { method: 'POST', body: bytes });
+  return ticket['file_id'] as string;
+}
+
+const draft = (title: string, colour: string) =>
+  `<!doctype html><body style="margin:0;font:18px system-ui;background:${colour};color:#111;padding:24px">
+<h1>${title}</h1><p>Fresh bread every morning, from six.</p><p>Around the corner since spring.</p>`;
+
+/** A question with two drafts to lay side by side and a sheet of the same topic, then one more. */
+export async function askDrafts(url: string): Promise<void> {
+  const first = await upload(url, 'draft-a.html', draft('Draft A', '#f4ead2'));
+  const second = await upload(url, 'draft-b.html', draft('Draft B', '#dbe7f3'));
+  await call(url, '/v1/documents', 'POST', {
+    series: 'notes',
+    title: 'Notes on the start page',
+    text: 'The photo of the shop window arrives on Friday.',
+    topic: 'Start page',
+    sender: 'website-agent',
+  });
+  await call(url, '/v1/decisions', 'POST', {
+    key: 'start-page',
+    question: 'Which draft goes on the start page?',
+    sender: 'website-agent',
+    topic: 'Start page',
+    options: [
+      { id: 'A', label: 'Draft A', ref: first },
+      { id: 'B', label: 'Draft B', ref: second },
+    ],
+    details: [
+      { label: 'Goes live', value: 'Monday, 11 January' },
+      { label: 'Pages', value: 'Start page only' },
+      { label: 'Cost', value: 'None' },
+      { label: 'Taken back', value: 'Any time' },
+    ],
+  });
+  await Bun.sleep(2);
+  await call(url, '/v1/decisions', 'POST', {
+    key: 'oven',
+    question: 'Do we service the oven in January?',
+    sender: 'house-agent',
+    options: options('Yes', 'No'),
+  });
 }
 
 /** The answers that reached the log, as a sender reads them. */
