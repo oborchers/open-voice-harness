@@ -34,6 +34,8 @@ export interface ToBench {
   lay: (ref: string) => void;
   /** The listed question that lies there. */
   question: string | undefined;
+  /** Nothing at all lies there. */
+  empty: boolean;
 }
 
 interface Travelling {
@@ -54,12 +56,12 @@ const question = (shown: Travelling['shown']) =>
 
 /**
  * A card that the user went to takes its question along to the workbench. The card that just
- * stood there, as after a reload, leaves the workbench as it was.
+ * stood there, as after a reload, leaves a workbench with something on it as it was.
  */
 function takeAlong({ stack, far, bench, shown }: Travelling) {
   const asked = stack.listed ? undefined : question(shown);
   const onCard = !far.look && !bench?.shown;
-  if (onCard && asked && (stack.asked || !bench?.question)) bench?.lay(tileId(asked));
+  if (onCard && asked && (stack.asked || bench?.empty)) bench?.lay(tileId(asked));
   stack.list(false);
 }
 

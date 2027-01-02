@@ -7,10 +7,14 @@ import { useLay, type Lay } from './parts';
 /** What the card itself writes; an approval covers its own text and what it points to. */
 const written = new Set(['reply', 'facts', 'context']);
 
-const coveredBy = (decision: Decision) =>
-  basisParts(decision)
-    .map(({ part }) => part)
-    .filter((part) => !written.has(part));
+/**
+ * The question itself and all that it covers: what it names, and what the server lists with it,
+ * such as the files of a sheet.
+ */
+const coveredBy = (decision: Decision, listed: readonly string[]) => {
+  const named = basisParts(decision).map(({ part }) => part);
+  return [...new Set(['question', ...named, ...listed])].filter((part) => !written.has(part));
+};
 
 /** The window that shows a part: its own, or that of the item which lies there for it. */
 const windowFor = ({ bench, window }: Lay, part: string) =>
@@ -36,7 +40,7 @@ export function useUnseen(decision: Decision) {
   const [revealed, setRevealed] = useState(false);
   const missing =
     lay && decision.content.form === 'approval'
-      ? coveredBy(decision).filter((part) => behind(lay, part))
+      ? coveredBy(decision, lay.bench.parts).filter((part) => behind(lay, part))
       : [];
   return {
     hidden: missing.length > 0,

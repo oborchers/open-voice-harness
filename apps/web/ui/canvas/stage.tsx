@@ -1,3 +1,4 @@
+import type { Decision } from '@ovh/core/contracts';
 import { useState, type ReactNode } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
@@ -155,10 +156,19 @@ function Middle({ ports, answers, stack, narrow, inCall, away, laid }: StageProp
  * its way there it is shown already, so that its pages load only once.
  */
 function questionThere(bench: Bench, { all, decision }: Stack) {
-  if (decision && bench.laying === tileId(decision)) return decision;
-  const members = all.filter((one) => tileId(one) === bench.question);
-  return members.find(({ state }) => state === 'open' || state === 'clarifying') ?? members[0];
+  const coming = decision && bench.laying === tileId(decision);
+  const ref = coming ? bench.laying : bench.question;
+  const members = all.filter((one) => tileId(one) === ref).sort(bySeries);
+  // The parts on the server are those of this member, also where the card shows another.
+  return members.find(waitsFor) ?? members[0] ?? (coming ? decision : undefined);
 }
+
+const waitsFor = ({ state }: Decision) => state === 'open' || state === 'clarifying';
+
+/** The order of a series: by position, then by arrival. */
+const bySeries = (a: Decision, b: Decision) =>
+  (a.content.series?.position ?? 0) - (b.content.series?.position ?? 0) ||
+  a.created_at.localeCompare(b.created_at);
 
 /** What the stage shows while the workbench is the view: its question and nothing of the stack. */
 const onWorkbench = (stack: Stack, bench: Bench): Stack => ({

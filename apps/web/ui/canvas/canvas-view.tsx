@@ -93,7 +93,8 @@ function toBench({ narrow, answers }: CanvasViewProps, bench: Bench): ToBench | 
   if (narrow) return;
   const { shown, show } = answers.bench;
   const question = bench.question;
-  return { shown, show, lay: (ref) => void bench.lay(ref), question };
+  const empty = !bench.windows.length;
+  return { shown, show, lay: (ref) => void bench.lay(ref), question, empty };
 }
 
 /** What was just done on the workbench, with the way back beside it. */

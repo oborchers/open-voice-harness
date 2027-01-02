@@ -552,6 +552,68 @@ test('what a call talks about comes as the card, and waits while a window is in 
   expect(title()).toBe('Question 2?');
 });
 
+test('a series lies there with the member whose parts the server lists', async () => {
+  const series = (n: number, position: number) =>
+    decision(n, { series: { key: 'site', edition: '1', position }, refs: [art(1)] });
+  const value = app();
+  value.decisions = [series(2, 2), series(1, 1)];
+  value.benchItems = [item(1, 'site#1', placed(0, 0, 2400, 2800), { kind: 'series' })];
+  await render(value);
+  await view('Workbench');
+  expect(title()).toBe('Question 1?');
+});
+
+test('a covered question and the file of a sheet keep an approval from being seen', async () => {
+  const approval = { action: 'send this mail', text: 'Come by.' };
+  const value = app();
+  value.decisions = [decision(3, { form: 'approval', approval, refs: [sheetId] })];
+  const upload = 'upl_00000000000000000000000001';
+  const parts = [
+    piece('approval', 2400),
+    piece(sheetId, 4800),
+    piece(upload, 7200, { away: true }),
+  ];
+  const question = item(1, decisionId(3), placed(0, 0, 2400, 2800), { parts });
+  value.benchItems = [
+    question,
+    item(2, art(1), placed(0, 0, 2000, 2000, { z: 3 }), { title: 'Notes' }),
+  ];
+  await render(value);
+  await view('Workbench');
+  await click('AFirst');
+  expect(value.answered).toEqual([]);
+  expect(sent(value)).toEqual([
+    { action: 'raise', item: 1 },
+    { action: 'open', item: 1, part: upload },
+  ]);
+});
+
+test('a window taken up again keeps its place when an earlier command is through', async () => {
+  const value = app();
+  await render(value);
+  await view('Workbench');
+  let through = () => {};
+  const command = value.ports.api.canvasCommand.bind(value.ports.api);
+  value.ports.api.canvasCommand = async (given) => {
+    await new Promise<void>((done) => (through = done));
+    return command(given);
+  };
+  await drag(head(thing(2)), [800, 200], [700, 200]);
+  await drag(head(thing(2)), [700, 200], [600, 200], 'none');
+  const held = thing(2).style.left;
+  await run(() => through());
+  expect(thing(2).style.left).toBe(held);
+  await key(document.body, 'Escape');
+});
+
+test('after a reload the card of a page leaves a workbench with things on it alone', async () => {
+  const value = app();
+  value.benchItems = [lying()[1]!];
+  await render(value);
+  await view('Workbench');
+  expect(value.commands).toEqual([]);
+});
+
 test('a phone has no workbench', async () => {
   const value = app(fakes(['(max-width: 760px)']));
   await render(value);

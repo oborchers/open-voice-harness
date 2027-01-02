@@ -35,6 +35,8 @@ export interface Lying {
   away: Away[];
   /** What the question on the workbench is: a decision ID, or a series as key#edition. */
   question: string | undefined;
+  /** What that question rests on, also what is off or lies there as a thing of its own. */
+  parts: string[];
 }
 
 export const windowKey = (ref: string, part = '') => (part ? `${ref} ${part}` : ref);
@@ -61,19 +63,21 @@ function benchOf(result: CanvasResult | undefined): Lying {
   const windows: BenchWindow[] = [];
   const away: Away[] = [];
   let question: string | undefined;
+  let parts: string[] = [];
   for (const item of result?.items ?? []) {
     const own = itemWindow(item);
     if (!own) continue;
     windows.push(own);
     if (!isQuestion(item)) continue;
     question = item.ref;
+    parts = (item.parts ?? []).map(({ part }) => part);
     for (const part of item.parts ?? []) {
       if (part.number !== undefined) continue;
       if (part.away) away.push({ item: own.item, part: part.part, title: part.title });
       else windows.push(partWindow(own, part));
     }
   }
-  return { windows, away, question };
+  return { windows, away, question, parts };
 }
 
 type Command = Omit<CanvasCommand, 'class' | 'request_id'>;
@@ -106,7 +110,13 @@ function useHeld() {
       const rest = Object.fromEntries(Object.entries(all).filter(([other]) => other !== key));
       return rect ? { ...rest, [key]: rect } : rest;
     });
-  return { held, hold };
+  /** Lets go of a place unless the window was taken up again meanwhile. */
+  const release = (key: string, rect: Rect) =>
+    setHeld((all) => {
+      if (all[key] !== rect) return all;
+      return Object.fromEntries(Object.entries(all).filter(([other]) => other !== key));
+    });
+  return { held, hold, release };
 }
 
 export function useBench(ports: Ports, enabled: boolean) {
@@ -117,7 +127,7 @@ export function useBench(ports: Ports, enabled: boolean) {
     refetchOnMount: 'always',
   });
   const send = useCommands(ports);
-  const { held, hold } = useHeld();
+  const { held, hold, release } = useHeld();
   const [zone, setZone] = useState<Zone>();
   const [laying, setLaying] = useState<string>();
   /** What the user last did that can hide something, until they take it back. */
@@ -129,7 +139,7 @@ export function useBench(ports: Ports, enabled: boolean) {
   const apply = async (window: BenchWindow, rect: Rect, command: Command) => {
     hold(window.key, rect);
     await send(command);
-    hold(window.key, undefined);
+    release(window.key, rect);
   };
 
   return {
@@ -137,6 +147,7 @@ export function useBench(ports: Ports, enabled: boolean) {
     windows,
     away: lying.away,
     question: lying.question,
+    parts: lying.parts,
     /** What is on its way to the workbench. */
     laying,
     /** The part of the surface that the window in the hand would fill. */
