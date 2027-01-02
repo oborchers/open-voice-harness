@@ -113,12 +113,18 @@ function usePartDrag(change: Change) {
   };
 }
 
-/** A part stays within reach: not above the card, and never wholly outside the stage. */
-const moved: Change = (from, dx, dy, area) => ({
-  ...from,
-  x: clamp(from.x + dx, area.x, area.x + area.w - from.w),
-  y: Math.max(from.y + dy, area.y),
-});
+/**
+ * A part stays within reach: not above the stage and not past its sides. One that is wider than
+ * the stage moves between its two edges.
+ */
+const moved: Change = (from, dx, dy, area) => {
+  const edge = area.x + area.w - from.w;
+  return {
+    ...from,
+    x: clamp(from.x + dx, Math.min(area.x, edge), Math.max(area.x, edge)),
+    y: Math.max(from.y + dy, area.y),
+  };
+};
 
 const resized: Change = (from, dx, dy) => ({
   ...from,
@@ -191,6 +197,8 @@ interface PieceProps {
   name: string;
   /** The part brings its own head, which takes `useHandle`. */
   headed?: boolean;
+  /** Its content has no room of its own around it. Else a part without a head gets it. */
+  padded?: boolean;
   fixed?: boolean;
   /** How it stands on the card. */
   className?: string | undefined;
@@ -214,7 +222,8 @@ function useNewcomer(id: string) {
  * One part of a question. The card and the workbench draw the same elements, so that a page in a
  * frame loads once and what was typed stays; only the classes and the place change.
  */
-export function Piece({ id, name, headed, fixed = false, className, children }: PieceProps) {
+export function Piece(props: PieceProps) {
+  const { id, name, headed, padded = !headed, fixed = false, className, children } = props;
   const { on, layout } = useBench();
   const facts = useMemo(() => ({ id, name, fixed }), [id, name, fixed]);
   useNewcomer(id);
@@ -229,7 +238,7 @@ export function Piece({ id, name, headed, fixed = false, className, children }: 
         style={style}
       >
         {on && !headed && <PieceHead />}
-        <div className={on ? cn('bench-body', !headed && 'bench-padded') : 'contents'}>
+        <div className={on ? cn('bench-body', padded && 'bench-padded') : 'contents'}>
           {children}
         </div>
         {on && <Grip />}

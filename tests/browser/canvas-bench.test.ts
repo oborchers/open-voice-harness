@@ -38,8 +38,7 @@ function countLoads() {
   document.addEventListener(
     'load',
     ({ target }) => {
-      if (target instanceof HTMLIFrameElement)
-        loads[target.title] = (loads[target.title] ?? 0) + 1;
+      if (target instanceof HTMLIFrameElement) loads[target.title] = (loads[target.title] ?? 0) + 1;
     },
     true,
   );
@@ -137,11 +136,11 @@ async function arrange(page: Page) {
   same([await placeOf(page, draftA)], [a!]);
 
   const before = await places(page);
-  await key(page, `Put away ${draftB}`).click();
-  await part(page, draftB).waitFor({ state: 'hidden' });
-  same([await placeOf(page, 'Question'), await placeOf(page, draftA)], before.slice(0, 2));
-  await key(page, `Bring back ${draftB}`).click();
-  await part(page, draftB).waitFor();
+  await key(page, 'Put away Facts').click();
+  await page.locator('[aria-label="Facts"]').waitFor({ state: 'hidden' });
+  same(await places(page), before);
+  await key(page, 'Bring back Facts').click();
+  await page.locator('[aria-label="Facts"]').waitFor();
   same(await places(page), before);
 
   await key(page, 'Add Notes on the start page').click();
@@ -174,7 +173,9 @@ for (const engine of [chromium, webkit])
           'Take B, but with the headline of A',
         );
 
-        await part(page, 'Question').getByRole('button', { name: /^B Draft B/ }).click();
+        await part(page, 'Question')
+          .getByRole('button', { name: /^B Draft B/ })
+          .click();
         await page.getByRole('heading', { name: 'Do we service the oven in January?' }).waitFor();
         expect(await key(page, 'Card').getAttribute('aria-pressed')).toBe('true');
         expect((await answersRead(url)).map(({ kind }) => kind)).toEqual(['answer']);

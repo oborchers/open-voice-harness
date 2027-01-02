@@ -5,6 +5,7 @@ import type { CanvasPresent, Decision, FolderEvent } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api-types';
 import type { BrowserEnv } from '../../platform/browser';
 import { typing } from '../../platform/typing';
+import { dragging } from './use-drag';
 
 const presentedKey = ['canvas-presented'];
 /** An open card says so again this often; the server forgets one that it no longer hears of. */
@@ -40,8 +41,8 @@ export function forgetPresented(client: QueryClient): void {
 }
 
 /**
- * Runs once for each new thing of a running call. While the user writes, nothing moves and the
- * thing is left alone. `shows` is the view that puts it on screen, once and for good.
+ * Runs once for each new thing of a running call. While the user writes or drags, nothing moves
+ * and the thing is left alone. `shows` is the view that puts it on screen, once and for good.
  */
 export function useFollowCall(
   follow: ((value: Presented) => void) | undefined,
@@ -53,7 +54,7 @@ export function useFollowCall(
   useEffect(() => {
     if (!follow || !presented || presented.followed || handled.current === presented.seq) return;
     handled.current = presented.seq;
-    if (!typing()) follow(presented);
+    if (!typing() && !dragging()) follow(presented);
     if (shows) client.setQueryData<Presented>(presentedKey, { ...presented, followed: true });
   }, [client, follow, presented, shows]);
 }

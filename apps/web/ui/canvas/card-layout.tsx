@@ -51,7 +51,7 @@ function WideCard({ label, head, reason, keys, basis, long }: Parts & { label: s
       )}
     >
       <div className={columns(basis, long)}>
-        <Piece id="question" name="Question" fixed className={side}>
+        <Piece id="question" name="Question" headed padded fixed className={side}>
           {head}
           {reason}
           {keys}

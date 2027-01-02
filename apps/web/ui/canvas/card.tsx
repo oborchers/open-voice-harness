@@ -5,6 +5,7 @@ import { cn } from '../cn';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
 import { Details, facts } from './facts';
+import { Piece, useHandle } from './parts';
 import { Refs } from './refs';
 import {
   answerWords,
@@ -24,8 +25,10 @@ type Series = { title: string; at: number; of: number } | undefined;
 function Facts({ decision, series, now }: { decision: Decision; series: Series; now: number }) {
   const { topic, deadline } = decision.content;
   const late = overdue(decision, now);
+  // On the workbench this line is what the question is taken up by.
+  const { handle } = useHandle();
   return (
-    <p className="flex flex-wrap gap-x-2 text-sm text-muted">
+    <p {...handle} className="flex flex-wrap gap-x-2 text-sm text-muted">
       {series && (
         <span>
           {series.title} · {series.at} of {series.of}
@@ -165,13 +168,27 @@ export function Basis({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {report && (
-        <p className="rounded-2xl bg-soft px-3 py-2 text-base break-words whitespace-pre-wrap">
-          {senderName(decision)} wrote: {report}
-        </p>
+        <Piece id="reply" name="Reply">
+          <p className="rounded-2xl bg-soft px-3 py-2 text-base break-words whitespace-pre-wrap">
+            {senderName(decision)} wrote: {report}
+          </p>
+        </Piece>
       )}
-      <FactList details={details} />
-      {context && <Markdown text={context} />}
-      {approval && <Approval approval={approval} />}
+      {!!details.length && (
+        <Piece id="facts" name="Facts">
+          <FactList details={details} />
+        </Piece>
+      )}
+      {context && (
+        <Piece id="context" name="Context">
+          <Markdown text={context} />
+        </Piece>
+      )}
+      {approval && (
+        <Piece id="approval" name="Approval">
+          <Approval approval={approval} />
+        </Piece>
+      )}
       {/* Side by side; a part that needs more room than its share has a row of its own. */}
       <div className="flex flex-wrap items-start gap-3 empty:hidden [&>*]:max-w-full [&>*]:flex-[1_1_18rem]">
         <Refs refs={referenced(decision.content)} {...{ ports, inCall, open }} />

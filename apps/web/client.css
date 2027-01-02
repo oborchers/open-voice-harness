@@ -486,6 +486,8 @@
 }
 .world[data-distance='bench'] {
   transform: scale(0.9);
+  /* Room to scroll what lies at the foot out from under the keys there. */
+  padding-bottom: 4rem;
 }
 @media (prefers-reduced-motion: reduce) {
   .world {
@@ -497,7 +499,8 @@
    top is only drawn there. */
 .bench-piece {
   position: relative;
-  align-self: start;
+  /* Each part is as high as what it holds, not as high as its neighbour. */
+  height: fit-content;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -526,6 +529,9 @@
   flex-direction: column;
   gap: 0.75rem;
   padding: 0 1rem 1rem;
+}
+.bench-padded:first-child {
+  padding-top: 0.75rem;
 }
 /* A referenced thing has a frame of its own on the card; here the part is that frame. */
 .bench-body > section {

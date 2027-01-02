@@ -59,10 +59,9 @@ export const putAway = (layout: Layout, { id, name }: Away): Layout =>
     ? { ...layout, added: layout.added.filter((other) => other !== id) }
     : { ...layout, away: [...layout.away.filter((other) => other.id !== id), { id, name }] };
 
-export const bringBack = (layout: Layout, id: string): Layout => ({
-  ...layout,
-  away: layout.away.filter((other) => other.id !== id),
-});
+/** It comes back where it was, on top of what may have been laid there since. */
+export const bringBack = (layout: Layout, id: string): Layout =>
+  raise({ ...layout, away: layout.away.filter((other) => other.id !== id) }, id);
 
 const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -80,8 +79,9 @@ export function freePlace(rects: Record<string, Rect>, under: Rect | undefined):
       { x, y: y + h + gap },
       { x: x + w + gap, y },
     ])
-    .map((at) => ({ ...size, ...at }))
-    .filter((spot) => spot.x + spot.w <= right && !all.some((rect) => overlaps(rect, spot)))
+    // A spot at the right edge may be narrower, down to what can still be read.
+    .map((at) => ({ ...size, ...at, w: Math.min(size.w, right - at.x) }))
+    .filter((spot) => spot.w >= least.w && !all.some((rect) => overlaps(rect, spot)))
     .sort((a, b) => a.y - b.y || a.x - b.x);
   const bottom = Math.max(0, ...all.map(({ y, h }) => y + h));
   return spots[0] ?? { ...size, x: under?.x ?? 0, y: bottom + gap };
@@ -97,6 +97,9 @@ export function lay(
   if (layout.added.includes(id)) return layout;
   const pinned = pin(layout, now.rects, now.height);
   const { rects } = pinned.pinned!;
-  const placed = place(pinned, id, rects[id] ?? freePlace(rects, rects[under]));
+  // What was put away takes no room.
+  const shown = Object.entries(rects).filter(([part]) => !pinned.away.some((a) => a.id === part));
+  const spot = rects[id] ?? freePlace(Object.fromEntries(shown), rects[under]);
+  const placed = place(pinned, id, spot);
   return raise({ ...placed, added: [...placed.added, id] }, id);
 }

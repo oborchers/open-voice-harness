@@ -72,6 +72,13 @@ describe('the layout of a workbench', () => {
     expect(back.pinned!.rects).toEqual(card);
   });
 
+  test('a sheet takes the room of a part that was put away, which comes back on top', () => {
+    const without = putAway(pin(untouched, now.rects, now.height), { id: 'draft-b', name: 'B' });
+    const laid = lay(without, 'doc_1', now, 'question');
+    expect(overlaps(laid.pinned!.rects['doc_1']!, card['draft-b']!)).toBe(true);
+    expect(bringBack(laid, 'draft-b').front.at(-1)).toBe('draft-b');
+  });
+
   test('a sheet leaves again instead of waiting to come back', () => {
     const laid = lay(untouched, 'doc_1', now, 'question');
     expect(laid.added).toEqual(['doc_1']);

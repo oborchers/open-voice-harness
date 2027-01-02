@@ -12,6 +12,10 @@ export interface Drag {
   cancel: () => void;
 }
 
+/** Whether the user has something in the hand. Then nothing moves by itself. */
+export const dragging = (page: Document = document): boolean =>
+  page.documentElement.dataset['dragging'] !== undefined;
+
 const controls = 'button, a, input, textarea, select';
 
 /** Follows one press on a handle until the pointer is let go. Returns the way to end it early. */
