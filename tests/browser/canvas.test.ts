@@ -7,6 +7,7 @@ import type { Locator, Page } from 'playwright';
 import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
+import { browserVoice } from '../live/browser-voice';
 import {
   answersRead,
   askMany,
@@ -280,6 +281,45 @@ test('the call and a begun message survive the change of view, with one call bar
       await key(page, 'Start call').waitFor();
     } finally {
       await browser.close();
+    }
+  });
+}, 60_000);
+
+/** The sound that the microphone track of the call's peer has carried. */
+const spokenEnergy = (page: Page) =>
+  page.evaluate(async () => {
+    let energy = 0;
+    for (const peer of (window as unknown as { peers: RTCPeerConnection[] }).peers)
+      (await peer.getStats()).forEach(
+        (row: { type: string; kind?: string; totalAudioEnergy?: number }) => {
+          if (row.type === 'media-source' && row.kind === 'audio')
+            energy += row.totalAudioEnergy ?? 0;
+        },
+      );
+    return energy;
+  });
+/** A second of tone at the microphone's rate. */
+const tone = Int16Array.from({ length: 24000 }, (_, i) => Math.round(Math.sin(i / 8) * 8000));
+
+test('the paid probe starts its call from the card, which is heard there and hangs up', async () => {
+  await withCanvas(async (url) => {
+    // The caller of the probe, against the server with the preview on.
+    const voice = await browserVoice(new Int16Array(), url, (page) => localMediaPeer(page));
+    try {
+      const { page } = voice;
+      expect(new URL(page.url()).pathname).toBe('/canvas');
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('button')].some(
+          (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+        ),
+      );
+      const before = await spokenEnergy(page);
+      await voice.speak(tone);
+      expect(await spokenEnergy(page)).toBeGreaterThan(before + 0.001);
+      await voice.end();
+      await key(page, 'Start call').waitFor();
+    } finally {
+      await voice.close();
     }
   });
 }, 60_000);
