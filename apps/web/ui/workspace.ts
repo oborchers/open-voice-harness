@@ -52,7 +52,7 @@ export function useWorkspace(ports: Ports) {
   // Until its own read answers, the heading shows what the list already read about it.
   const listed = conversations.items?.find(({ id }) => id === viewed);
   const opened = useConversation(ports.api, viewed, !signInRequired, listed);
-  const textChoice = useConversationTextChoice(ports.api, viewed);
+  const textChoice = useConversationTextChoice(ports.api, viewed, session.conversationId);
   const approval = useQuery({
     ...settingsQueries.approvalMode(ports.api),
     enabled: !signInRequired,

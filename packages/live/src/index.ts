@@ -23,7 +23,7 @@ export { liveProviderHostedTools } from './responses-selection';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';
-export { sdkModelProvider, modelTools } from './model-provider';
+export { sdkModelProvider, modelTools, usesResponses } from './model-provider';
 export {
   adapterModelCatalog,
   latestModelGeneration,
@@ -31,6 +31,7 @@ export {
   textModelList,
 } from './model-catalogs';
 export { fitsTextProvider, textChoiceModels } from './model-connection-settings';
+export { nativeMediaTypes } from './model-files';
 export {
   searchWeb,
   searchNeedsKey,

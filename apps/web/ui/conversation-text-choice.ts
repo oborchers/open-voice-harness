@@ -5,13 +5,21 @@ import { ApiError, type Api } from '../platform/api';
 import { saveSetting, settingsQueries } from './settings-queries';
 
 /** A pending Home choice stays local until a conversation is prepared. */
-export function useConversationTextChoice(api: Api, viewed: string | undefined) {
+export function useConversationTextChoice(
+  api: Api,
+  viewed: string | undefined,
+  selected: string | undefined,
+) {
   const client = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
   const [pendingEffort, setPendingEffort] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ id: string | undefined; text: string }>();
   const [busy, setBusy] = useState(false);
   const stored = useQuery({ ...settingsQueries.textModel(api, viewed), enabled: !!viewed });
+  // Every conversation of the folder shares the voice adapter, so the start page asks the
+  // selected one which files the text model reads.
+  const shared = viewed ?? selected;
+  const files = useQuery({ ...settingsQueries.textFiles(api, shared), enabled: !!shared });
   useEffect(() => {
     if (!viewed) return;
     setPending(null);
@@ -47,6 +55,7 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
   }
   return {
     value,
+    nativeMediaTypes: files.data?.nativeMediaTypes,
     pending: viewed ? null : pending,
     pendingEffort: viewed ? null : pendingEffort,
     loading: !!viewed && !value && !problem,

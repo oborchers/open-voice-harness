@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Attach any file
+
+- You can attach every file, such as Word, Excel, PowerPoint, ZIP and HEIC, hand it to an agent and download it unchanged. By default no file type is refused. A `profile.attachments.mediaTypes` list of your own still applies.
+- A file that the text model cannot read goes to it as name and type, and the input row says "Model can’t read it". Gemini reads HEIC photos, and OpenAI reads Word, Excel and PowerPoint files.
+- A text file that is not UTF-8, such as some CSV exports, no longer fails the message. It is read as UTF-16 or Windows-1252.
+- A model without image input gets an image as name and type instead of refusing the message.
+
 ### Briefings that belong to no conversation
 
 - With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).

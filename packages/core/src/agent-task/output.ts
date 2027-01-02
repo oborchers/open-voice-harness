@@ -1,4 +1,4 @@
-import { textPage } from '../contracts';
+import { attachmentKind, textPage } from '../contracts';
 import type {
   AcpOutputEntry,
   AttachmentId,
@@ -112,7 +112,7 @@ export class AcpOutput {
       return {
         name,
         mediaType,
-        kind: mediaType.startsWith('image/') ? 'image' : 'file',
+        kind: attachmentKind(mediaType),
         reference: `/v1/conversations/${conversation}/attachments/${id}`,
       };
     });

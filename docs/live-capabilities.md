@@ -383,6 +383,28 @@ Catalog availability supplies no new capability or price claim.
 empty results, retries and save plus reopen. `model-roles.test.ts` inspects text
 and summary requests using isolated GPT-Live and Gemini Live peers.
 
+### Attached files
+
+What a text endpoint receives of an attached file. This table is the rule in
+`packages/live/src/model-files.ts`; `typed-unreadable-files.test.ts` checks the request
+that the SDK sends. Text files (`text/*`) and JSON go to every endpoint as quoted text,
+read as UTF-8, marked UTF-16 or else Windows-1252, and HTML as its extracted text. A model
+with `image_input = false` gets no image bytes. Every other file outside the row
+goes out as its name and type with an ID for `agent_submit`, and the model says that it
+cannot read it. Agents get every file unchanged.
+
+| Endpoint | Bytes sent as they are | Source, checked 2027-01-02 |
+| --- | --- | --- |
+| OpenAI Responses (GPT-Live fallback) | PNG, JPEG, GIF, WebP, PDF, Word (`.doc`, `.docx`), Excel (`.xls`, `.xlsx`), PowerPoint (`.ppt`, `.pptx`), `.odt`, RTF, Pages, Keynote | [Images][files-openai-images] and [file inputs][files-openai]. HEIC, ZIP and macro workbooks are not listed. |
+| Compatible Responses server | PNG, JPEG, GIF, WebP, PDF | Office files are an OpenAI feature. |
+| OpenAI Chat Completions | PNG, JPEG, GIF, WebP, PDF, WAV, MP3 | [Chat reference][text-chat]. |
+| Compatible Chat Completions | PNG, JPEG, GIF, WebP, PDF, WAV, MP3, and MP4, MPEG, WebM and QuickTime video | [OpenRouter video][files-openrouter-video]. Support depends on the model. |
+| Anthropic Messages | PNG, JPEG, GIF, WebP, PDF | [Vision][files-anthropic]. |
+| Gemini | PNG, JPEG, WebP, HEIC, HEIF, GIF, PDF, WAV, MP3, AIFF, AAC, OGG and FLAC audio, and MP4, MPEG, QuickTime, AVI, FLV, MPG, WebM, WMV and 3GPP video | [Images][files-gemini-images], [audio][files-gemini-audio], [video][files-gemini-video]. GIF is on the [API reference][files-gemini-blob] list, not in the image guide. |
+
+QuickTime goes out as `video/mov`, the name that Google and OpenRouter list. No
+endpoint gets an image type outside its row, so a HEIC photo is read by Gemini only.
+
 Titles and summaries follow `profile.live.adapter`, use the voice API key and
 never fall back to the other provider. Both are on by default.
 
@@ -441,6 +463,14 @@ journal outcome.
 [text-ollama]: https://docs.ollama.com/api/openai-compatibility
 [text-anthropic]: https://platform.claude.com/docs/en/api/messages/create
 [text-reasoning]: https://developers.openai.com/api/docs/guides/reasoning
+[files-openai]: https://developers.openai.com/api/docs/guides/file-inputs
+[files-openai-images]: https://developers.openai.com/api/docs/guides/images-vision
+[files-openrouter-video]: https://openrouter.ai/docs/guides/overview/multimodal/videos
+[files-anthropic]: https://platform.claude.com/docs/en/build-with-claude/vision
+[files-gemini-images]: https://aistudio.google.com/docs/image-understanding
+[files-gemini-audio]: https://aistudio.google.com/docs/audio
+[files-gemini-blob]: https://aistudio.google.com/api-reference/generate-content
+[files-gemini-video]: https://aistudio.google.com/docs/video-understanding
 
 Call duration and cost limits are OVH settings. Leave either setting blank or
 set it to zero to disable it. WebRTC also has an optional standby policy.

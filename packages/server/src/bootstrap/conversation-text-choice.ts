@@ -36,6 +36,7 @@ export function conversationTextChoice(
       return {
         model: current!.model,
         defaultModel: base.model,
+        nativeMediaTypes: current!.nativeMediaTypes,
         ...saved,
         selectable: !fixed && base.selectable,
         ...(fixed || !current!.efforts.length ? {} : { efforts: current!.efforts }),

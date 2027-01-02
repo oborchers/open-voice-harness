@@ -65,6 +65,54 @@ test('a recording that the OpenAI text model cannot read goes out as name and ty
   }
 });
 
+const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const anthropic: ModelConfig = { adapter: 'anthropic', model: 'claude-sonnet-5' };
+const chat: ModelConfig = { ...openai, api: 'chat-completions' };
+const router: ModelConfig = {
+  adapter: 'openai-compatible',
+  model: 'open-model',
+  base_url: 'http://127.0.0.1:1/v1',
+};
+
+// The rows of the file matrix in docs/live-capabilities.md.
+test('each text endpoint gets a file as bytes only when it takes the type', async () => {
+  const endpoints = { responses: openai, chat, router, anthropic, google };
+  const responses: ModelConfig = { ...router, api: 'responses' };
+  const takes: [string, string, (keyof typeof endpoints)[]][] = [
+    ['a.docx', docx, ['responses']],
+    ['a.zip', 'application/zip', []],
+    ['a.heic', 'image/heic', ['google']],
+    ['a.svg', 'image/svg+xml', []],
+    ['a.mov', 'video/quicktime', ['router', 'google']],
+    ['a.mkv', 'video/x-matroska', []],
+    ['a.mp3', 'audio/mpeg', ['chat', 'router', 'google']],
+  ];
+  for (const [name, mediaType, native] of takes)
+    for (const [endpoint, config] of Object.entries({ ...endpoints, responses: openai })) {
+      const body = await payload(config, source(name, mediaType));
+      const sent = body.includes('YWJj');
+      expect([name, endpoint, sent]).toEqual([
+        name,
+        endpoint,
+        native.includes(endpoint as keyof typeof endpoints),
+      ]);
+      if (!sent) expect(body).toContain(name);
+    }
+  expect(await payload(responses, source('a.docx', docx))).not.toContain('YWJj');
+});
+
+test('a QuickTime video goes out under the name the provider lists', async () => {
+  const body = await payload(google, source('a.mov', 'video/quicktime'));
+  expect(body).toContain('"mimeType":"video/mov"');
+});
+
+test('a text file that is no UTF-8 is read as UTF-16 or Windows-1252', async () => {
+  for (const data of ['R3L832U=', '//5HAHIA/ADfAGUA']) {
+    const csv = { ...source('umsatz.csv', 'text/csv'), load: () => data };
+    expect(await payload(openai, csv)).toContain('Grüße');
+  }
+});
+
 test('with agent_submit the unread file keeps the ID that hands it to an agent', async () => {
   const file = source('note.m4a', 'audio/mp4');
   const body = await payload(openai, file, delegation);

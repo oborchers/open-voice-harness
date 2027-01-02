@@ -1,5 +1,5 @@
 import type { Store } from '@ovh/core';
-import { parseId, playableMedia } from '@ovh/core/contracts';
+import { allowsMediaType, parseId, playableMedia } from '@ovh/core/contracts';
 import type {
   Artifact,
   ArtifactData,
@@ -148,9 +148,13 @@ function resultBytes({ store, files }: Options, session: SessionId, id: Attachme
     'text' in returned
       ? Buffer.from(returned.text, 'utf8')
       : Buffer.from(returned.base64, 'base64');
-  const { mediaTypes, maxBytes } = files.policy;
+  const { maxBytes } = files.policy;
   // One that is refused stays a plain download.
-  if (!bytes.length || bytes.length > maxBytes! || !mediaTypes!.includes(returned.mediaType))
+  if (
+    !bytes.length ||
+    bytes.length > maxBytes! ||
+    !allowsMediaType(files.policy, returned.mediaType)
+  )
     return;
   return { bytes, name: returned.name, mediaType: returned.mediaType };
 }
