@@ -237,7 +237,7 @@ for (const engine of [chromium, webkit])
         await page.mouse.up();
 
         await until(async () => same((await places(url)).get(2), before.get(6)));
-        expect((await places(url)).get(6)).toEqual(before.get(2)!);
+        expect((await places(url)).get(6)).toEqual(before.get(2));
         expect(await page.getByRole('region', { name: 'Fields' }).isVisible()).toBe(true);
 
         await page.keyboard.press('ControlOrMeta+z');
