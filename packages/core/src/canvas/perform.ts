@@ -135,6 +135,13 @@ function tiled(ports: CanvasPorts, run: Run): Item {
   return target;
 }
 
+/** Items that wait in their places open as they trade them. */
+function swapped(_: CanvasPorts, run: Run): void {
+  const windows = several(run);
+  swap(windows, run.command, run.fields);
+  lift(run, windows);
+}
+
 function tidied(ports: CanvasPorts, run: Run): void {
   const { items, fields, command } = run;
   const defaults = command.sizes === 'default' ? kindOf(ports, run.folder) : undefined;
@@ -155,7 +162,7 @@ const actions: Record<Arranging, (ports: CanvasPorts, run: Run) => Item | undefi
   raise: layer,
   lower: layer,
   tile: tiled,
-  swap: (_, run) => swap(several(run), run.command, run.fields),
+  swap: swapped,
   tidy: tidied,
   fold: (_, run) => fold(run),
   unfold: (_, run) => fold(run),

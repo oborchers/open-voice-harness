@@ -342,3 +342,18 @@ test('a phone opens what has a place without putting it into the shelf of the de
   run({ action: 'open', ref: id, class: 'phone' }, user);
   expect(desk(of(id)).shelved).toBe(false);
 });
+
+test('two questions that wait unopened in their places trade them in one step', () => {
+  const { put, run, of, at } = home();
+  const first = put('grout', { topic: 'Kitchen' });
+  const second = put('sink', { topic: 'Kitchen' });
+  expect([of(first).on_canvas, of(second).on_canvas]).toEqual([false, false]);
+
+  run({ action: 'swap', items: [1, 2] }, user);
+  expect([at(first), at(second)]).toEqual([place(32, 0), place(0, 0)]);
+  expect([of(first).on_canvas, of(second).on_canvas]).toEqual([true, true]);
+
+  run({ action: 'undo' }, user);
+  expect([at(first), at(second)]).toEqual([place(0, 0), place(32, 0)]);
+  expect([of(first).on_canvas, of(second).on_canvas]).toEqual([false, false]);
+});

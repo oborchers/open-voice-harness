@@ -1,5 +1,7 @@
 import type {
   Artifact,
+  CanvasCommand,
+  CanvasResult,
   Decision,
   DecisionAnswer,
   DecisionList,
@@ -38,6 +40,9 @@ export interface CanvasApi {
   documents(): Promise<Sheet[]>;
   /** The user has dealt with this issue. */
   finishDocument(sheet: Sheet): Promise<void>;
+  /** Every item of the canvas with its places, and the topics in the order of their first use. */
+  canvasItems(): Promise<CanvasResult>;
+  canvasCommand(command: CanvasCommand): Promise<CanvasResult>;
 }
 
 type Json = <T>(path: string) => Promise<T>;
@@ -58,8 +63,35 @@ async function refusal(response: Response): Promise<AnswerOutcome> {
   };
 }
 
+async function runCommand(fetch: typeof globalThis.fetch, command: CanvasCommand) {
+  const response = await fetch('/v1/canvas/commands', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as CanvasResult;
+}
+
+/** The list comes in parts; the first one holds the topics, which all parts share. */
+async function allItems(json: Json): Promise<CanvasResult> {
+  const first: CanvasResult = await json('/v1/canvas');
+  const items = [...first.items];
+  let { next } = first;
+  while (next) {
+    const page: CanvasResult = await json(`/v1/canvas?after=${encodeURIComponent(next)}`);
+    items.push(...page.items);
+    next = page.next;
+  }
+  const { seq, topics } = first;
+  return { seq, ...(topics && { topics }), items };
+}
+
 export function canvasApi(fetch: typeof globalThis.fetch, json: Json): CanvasApi {
   return {
+    canvasItems: () => allItems(json),
+    canvasCommand: (command) => runCommand(fetch, command),
     async decisions() {
       const all: Decision[] = [];
       let cursor: string | undefined;

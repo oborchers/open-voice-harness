@@ -60,6 +60,12 @@
   --bad: #be2323;
   --logo-ink: #1b1b1b;
   --logo-accent: #838383;
+  --window: #ffffff;
+  --window-head: #f7f7f7;
+  --window-line: #e0e0e0;
+  --shade: 8%;
+  --paper: 1;
+  --far: #f0f0f0;
 }
 /* Grey without a tint. Content brings the colour; the accent only says "look here". */
 @media (prefers-color-scheme: dark) {
@@ -84,6 +90,12 @@
     --bad: #f68482;
     --logo-ink: #e6e6e6;
     --logo-accent: #8f8f8f;
+    --window: #262626;
+    --window-head: #2e2e2e;
+    --window-line: #414141;
+    --shade: 45%;
+    --paper: 0.88;
+    --far: var(--bg);
   }
 }
 :root[data-theme='dark'] {
@@ -107,6 +119,12 @@
   --bad: #f68482;
   --logo-ink: #e6e6e6;
   --logo-accent: #8f8f8f;
+  --window: #262626;
+  --window-head: #2e2e2e;
+  --window-line: #414141;
+  --shade: 45%;
+  --paper: 0.88;
+  --far: var(--bg);
 }
 
 @layer base {
@@ -477,6 +495,16 @@
     --text-xl: 1.625rem;
     --text-2xl: 2.125rem;
   }
+  /* A question with nothing beside it stands alone on the screen and is said larger. */
+  /* The workbench keeps its own measures. */
+  .decision-card:not([data-wide], [data-bench]) {
+    --text-sm: 1.0625rem;
+    --text-base: 1.25rem;
+    padding: 2.5rem;
+  }
+  .decision-card:not([data-wide], [data-bench]) :is(.min-h-14, textarea) {
+    min-height: 4.5rem;
+  }
 }
 
 /* The camera of the canvas. Only the distance moves it, never what arrives. */
@@ -491,6 +519,395 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .world {
+    transition: none;
+  }
+}
+
+/* The layers of the stage: the card, and over it the world seen from afar. A ride moves both
+   together; what arrives moves neither. */
+.ride {
+  transform-origin: 0 0;
+  transition:
+    transform 420ms cubic-bezier(0.3, 0.7, 0.1, 1),
+    opacity 300ms,
+    visibility 300ms;
+}
+.ride[data-away] {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ride {
+    transition: none;
+  }
+}
+
+/* The world: what is laid out for the stage, in its pixels. Things that move from one look to
+   another ride there. */
+.field {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.field-head {
+  position: absolute;
+  display: flex;
+  overflow: hidden;
+  gap: 0.75rem;
+  align-items: center;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    left 420ms cubic-bezier(0.3, 0.7, 0.1, 1),
+    top 420ms cubic-bezier(0.3, 0.7, 0.1, 1);
+}
+.field-head {
+  height: 2rem;
+  padding: 0 0.25rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.field-head:hover {
+  text-decoration: underline;
+}
+
+/* A thing seen from afar is a window: a head with its name and below it what it holds. Its size
+   says how much of that shows. */
+.win {
+  position: absolute;
+  container: win / size;
+  overflow: hidden;
+  border: 1px solid var(--window-line);
+  border-radius: 0.875rem;
+  background: var(--window);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / var(--shade)),
+    0 10px 28px -8px rgb(0 0 0 / var(--shade));
+  transition:
+    left 420ms cubic-bezier(0.3, 0.7, 0.1, 1),
+    top 420ms cubic-bezier(0.3, 0.7, 0.1, 1),
+    width 420ms cubic-bezier(0.3, 0.7, 0.1, 1),
+    height 420ms cubic-bezier(0.3, 0.7, 0.1, 1),
+    opacity 300ms,
+    box-shadow 150ms,
+    border-color 150ms;
+}
+.win:has(.win-press:hover) {
+  border-color: var(--muted);
+}
+.win[data-gone] {
+  opacity: 0;
+}
+.win-held {
+  z-index: 10;
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 40%);
+  transition: none;
+}
+.win-press {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  border-radius: inherit;
+  /* A finger or a pointer drags the window and selects no text. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.win-content {
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.win-head {
+  display: flex;
+  min-height: 2.25rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--window-line);
+  background: var(--window-head);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.win-number {
+  min-width: 1.5rem;
+  flex: none;
+  padding: 0 0.25rem;
+  border-radius: 0.375rem;
+  background: var(--soft);
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.win[data-waiting] .win-number {
+  background: var(--ink);
+  color: var(--bg);
+}
+.win-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 650;
+}
+.win-topic,
+.win-more {
+  flex: none;
+  color: var(--muted);
+}
+.win-note {
+  min-width: 0;
+  flex: 0 4 auto;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.win-due {
+  color: var(--ink);
+  font-weight: 650;
+}
+.win-late {
+  color: var(--bad);
+  font-weight: 650;
+}
+.win-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.win-question {
+  display: -webkit-box;
+  min-height: 1.35em;
+  /* It gives way so that the choices below are never cut. */
+  flex: 0 1 auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.win-rest {
+  display: -webkit-box;
+  color: var(--muted);
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.win-advice {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+/* The choices are said, never offered: a press on a window only opens its card. */
+.win-pick,
+.win-choices {
+  flex: none;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.win-pick strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.win-facts {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.win-facts div {
+  display: contents;
+}
+.win-facts dt {
+  color: var(--muted);
+}
+.win-facts dd {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What the window shows takes the rest; two things stand side by side. */
+.win-shown {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 0.5rem;
+}
+.win-shown > * {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.win-picture,
+.win-page {
+  width: 100%;
+  height: 100%;
+  border-radius: 0.5rem;
+  object-fit: cover;
+  object-position: top;
+}
+.win-page {
+  border: 1px solid var(--window-line);
+  background: #fff;
+}
+/* White paper does not glare in a dark window. */
+.win-page,
+.win-frame {
+  filter: brightness(var(--paper));
+}
+.win-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--window-line);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+/* The page is laid out three times as wide and drawn at a third, as a screen would show it. */
+.win-frame iframe {
+  width: 300%;
+  height: 300%;
+  border: 0;
+  transform: scale(0.33334);
+  transform-origin: 0 0;
+}
+.win-video {
+  display: grid;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #111;
+  color: #fff;
+  place-items: center;
+}
+.win-video > * {
+  grid-area: 1 / 1;
+}
+.win-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.win-named {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px dashed var(--window-line);
+  border-radius: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.win-text {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent);
+}
+/* The fade lies on the room below a text that fits, and on its last line where it does not. */
+.win-text .markdown {
+  padding-bottom: 1.25rem;
+  font-size: inherit;
+}
+.win-text :is(h1, h2, h3) {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+}
+/* A text of a conversation only lies there: quieter than what waits. */
+.win[data-window='text'] {
+  box-shadow: none;
+}
+.win[data-window='text'] .win-head {
+  background: transparent;
+  color: var(--muted);
+}
+
+/* A low window shows only what fits. One topic alone says everything it has room for. */
+@container win (max-height: 230px) {
+  .field:not([data-measuring], [data-field='topic']) .win-question {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+  .field:not([data-measuring], [data-field='topic']) .win-rest {
+    display: none;
+  }
+}
+@container win (max-height: 150px) {
+  .field:not([data-measuring]) .win-question {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+  .field:not([data-measuring]) :is(.win-advice, .win-facts),
+  .field:not([data-measuring]) .win[data-window='question'] .win-shown {
+    display: none;
+  }
+}
+@container win (max-height: 100px) {
+  .field:not([data-measuring]) .win-body {
+    padding: 0.25rem 0.75rem;
+  }
+  .field:not([data-measuring]) .win-question {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-size: 0.8125rem;
+  }
+}
+.field[data-field='topic'] :is(.win-question, .win-rest, .win-advice) {
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+/* For the moment in which the heights are read, every window is as tall as its words. */
+.field[data-measuring] .win-content {
+  height: auto !important;
+}
+.field[data-measuring] :is(.win-body, .win-shown) {
+  flex: none;
+}
+.field[data-measuring] .win-shown:not(:has(.win-text)) {
+  display: none;
+}
+.field[data-measuring] .win-text {
+  mask-image: none;
+}
+/* Seen from afar, windows lie on a surface a step darker than they are. */
+[data-stage] {
+  transition: background-color 300ms;
+}
+[data-stage]:has(> .field[data-field]) {
+  background: var(--far);
+}
+@media (prefers-reduced-motion: reduce) {
+  .win,
+  .field-head {
     transition: none;
   }
 }

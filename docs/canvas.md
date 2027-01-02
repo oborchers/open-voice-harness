@@ -9,7 +9,9 @@ exist and nothing enters the inbox. Stored items, decisions and documents stay.
 
 The **canvas** holds the things that the user keeps in view in one working folder, across
 conversations and restarts. Each item has a short number. The user and other programs name it by that
-number. No screen shows the canvas yet.
+number. The page `/canvas` shows what waits when the user looks from afar: a window for each question,
+sheet and text with a topic, grouped by area and topic, the things of a topic in the order of their
+places read row by row from the top down. It does not show sizes or sets yet.
 
 A new artifact, decision or document waits in the **inbox** with a number, whoever created it. It stays there
 until someone opens it. The decisions of one edition of a series are one item, named `key#edition`.
@@ -70,8 +72,8 @@ count, and items without a topic share one field. `list` names each item's `topi
 topic was last used with.
 
 Decisions, series and sheets get a place as soon as they arrive, 32 by 18 cells, so that three fit
-beside each other. They stay in the inbox until someone opens them; `move`, `resize` and `tile` open
-them in the same command. A text of a conversation gets its place when it is opened.
+beside each other. They stay in the inbox until someone opens them; `move`, `resize`, `tile` and `swap`
+open them in the same command. A text of a conversation gets its place when it is opened.
 
 - **Answered.** An answered or finished item is `settled`: it holds no place, counts nowhere and has
   no `where`. When it waits again it keeps its place, or takes the next gap if that is held by now.
@@ -79,6 +81,8 @@ them in the same command. A text of a conversation gets its place when it is ope
   No other item moves.
 - **History.** `undo`, `redo` and `tile` with `restore` never put back a place from another topic. They
   report it in `conflicts`.
+- **Waiting in the inbox.** `move`, `resize`, `tile` and `swap` work on an item that holds a place
+  and has not been opened yet, and open it.
 - **Across topics.** A set moves by the same offset in every topic. `beside` passes over a neighbor of
   another topic and takes a gap. `swap` is refused. `tile` fills a part of one screen page, counted
   from the row of the item. `move` goes at most right below the lowest window of the topic.

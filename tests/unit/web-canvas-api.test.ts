@@ -77,3 +77,25 @@ test('a sheet and a file that a question points to are read by their IDs', async
     '/v1/files/upl_2/content',
   ]);
 });
+
+test('the canvas list is read page by page, and a command answers with what it changed', async () => {
+  const topics = [{ topic: 'Garden' }];
+  const { api, asked } = server([
+    Response.json({ seq: 7, topics, items: [{ number: 1 }], next: '1' }),
+    Response.json({ seq: 7, items: [{ number: 2 }] }),
+    Response.json({ seq: 8, items: [] }),
+    Response.json({ error: 'There is nothing to take back' }, { status: 400 }),
+  ]);
+  expect(await api.canvasItems()).toEqual({
+    seq: 7,
+    topics,
+    items: [{ number: 1 }, { number: 2 }],
+  } as never);
+  expect(await api.canvasCommand({ action: 'undo', by: 'user' })).toEqual({ seq: 8, items: [] });
+  expect(api.canvasCommand({ action: 'undo' })).rejects.toBeInstanceOf(ApiError);
+  expect(asked.slice(0, 3)).toEqual([
+    { path: '/v1/canvas' },
+    { path: '/v1/canvas?after=1' },
+    { path: '/v1/canvas/commands', body: { action: 'undo', by: 'user' } },
+  ]);
+});

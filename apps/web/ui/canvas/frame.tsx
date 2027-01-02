@@ -40,7 +40,7 @@ export function Frame({
       <div
         ref={box}
         style={{ marginTop: top }}
-        className="mx-auto flex w-full max-w-xl shrink-0 flex-col pb-6 has-[[data-list]]:max-w-2xl has-[[data-long]]:max-w-3xl min-[120rem]:has-[[data-long]]:max-w-6xl has-[[data-wide]]:max-w-[110rem]"
+        className="mx-auto flex w-full max-w-xl shrink-0 flex-col pb-6 min-[120rem]:not-has-[[data-wide],[data-long],[data-list],[data-bench]]:max-w-4xl has-[[data-list]]:max-w-2xl has-[[data-long]]:max-w-3xl min-[120rem]:has-[[data-long]]:max-w-6xl has-[[data-wide]]:max-w-[110rem] min-[120rem]:has-[[data-wide]:not([data-bench])]:max-w-[125rem]"
       >
         <div className="flex pb-4">{counter}</div>
         {children}

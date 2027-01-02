@@ -61,18 +61,20 @@ export function useFollowCall(
 
 /**
  * Says which card is open on a visible page, and when it no longer is. The voice takes it as
- * shown: an approval on it needs no reading aloud.
+ * shown: an approval on it needs no reading aloud. A card out of `sight`, as while the user looks
+ * from afar, shows nothing.
  */
 export function useShownReport(
   { api, env }: { api: Api; env: BrowserEnv },
   decision: Decision,
+  sight = true,
 ): void {
   const { id, revision } = decision;
   useEffect(() => {
     // A lost report only means that the voice shows or reads it again.
     const report = (visible: boolean) =>
       void api.shownDecision(id, { revision, visible }).catch(() => {});
-    const now = () => report(env.pageVisible());
+    const now = () => report(sight && env.pageVisible());
     now();
     const stop = env.watchPage(now);
     const beat = env.every(heartbeatMs, now);
@@ -81,5 +83,5 @@ export function useShownReport(
       stop();
       report(false);
     };
-  }, [api, env, id, revision]);
+  }, [api, env, id, revision, sight]);
 }

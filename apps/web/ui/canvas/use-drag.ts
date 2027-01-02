@@ -10,6 +10,8 @@ export interface Drag {
   move: (dx: number, dy: number) => void;
   /** Escape, or the system took the pointer: back to where it started. */
   cancel: () => void;
+  /** The pointer was let go after a drag. */
+  drop?: () => void;
 }
 
 /** Whether the user has something in the hand. Then nothing moves by itself. */
@@ -37,9 +39,13 @@ function follow(handle: HTMLElement, press: Pressed, drag: Drag): () => void {
     }
     drag.move(dx / scale, dy / scale);
   };
+  const release = () => {
+    if (dragging) drag.drop?.();
+    end();
+  };
   const end = () => {
     handle.removeEventListener('pointermove', move);
-    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointerup', release);
     handle.removeEventListener('pointercancel', cancel);
     page.removeEventListener('keydown', escape, true);
     delete page.documentElement.dataset['dragging'];
@@ -57,7 +63,7 @@ function follow(handle: HTMLElement, press: Pressed, drag: Drag): () => void {
   };
   handle.setPointerCapture(pointerId);
   handle.addEventListener('pointermove', move);
-  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointerup', release);
   handle.addEventListener('pointercancel', cancel);
   page.addEventListener('keydown', escape, true);
   return end;

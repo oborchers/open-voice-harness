@@ -76,6 +76,27 @@ export function placing(all: Thing[]) {
   });
 }
 
+/**
+ * The overview with a line for every area and topic that only holds something to read, so that it
+ * can be chosen. Nothing waits there, so no number changes.
+ */
+export function withTexts(value: Overview, texts: readonly Placed[]): Overview {
+  const areas = value.areas.map((area) => ({ ...area, topics: [...area.topics] }));
+  const topics = [...value.topics];
+  for (const { area, topic } of texts) {
+    let parent = areas.find((one) => key(one.name) === key(area));
+    if (area !== undefined && !parent) {
+      parent = { scope: { area }, name: area, count: 0, topics: [] };
+      areas.push(parent);
+    }
+    const list = parent?.topics ?? topics;
+    if (list.some((one) => key(one.scope.topic) === key(topic))) continue;
+    const scope = { area: parent?.name, topic };
+    list.push({ scope, name: scopeName(scope), count: 0 });
+  }
+  return { areas, topics };
+}
+
 /** Up to this many topics in all, every one of them stays in sight. */
 const few = 5;
 /** How many topics of the chosen part are listed before the rest is asked for. */

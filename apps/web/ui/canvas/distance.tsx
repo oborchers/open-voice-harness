@@ -1,32 +1,56 @@
-import type { BenchStore } from './use-bench';
+import { Button } from '../button';
+import { scopeName } from './scope';
+import { partOf, type Travel } from './travel';
+import type { Far } from './use-far';
 import type { Stack } from './use-stack';
-import type { Distance } from './world';
 
-const levels: [Distance, string][] = [
-  ['card', 'Card'],
-  ['bench', 'Workbench'],
-];
-
-/** The quiet switch at the top right between the card and the workbench. */
-export function DistanceSwitch({ bench, stack }: { bench: BenchStore; stack: Stack }) {
-  const { decision, sheet, listed } = stack;
-  // Only a question can be taken apart. The switch keeps its place without one.
-  const id = sheet || listed ? undefined : decision?.id;
-  const value: Distance = id && bench.on(id) ? 'bench' : 'card';
+/**
+ * The quiet switch at the top right between the three places. It keeps its place and its words.
+ * How far the overview looks is chosen in the sidebar.
+ */
+export function DistanceSwitch({ travel }: { travel: Travel }) {
+  const { at, open } = travel;
+  const far = at !== 'card' && at !== 'bench';
+  const places = [
+    { name: 'Overview', pressed: far, shut: !open.all, go: travel.overview },
+    { name: 'Card', pressed: at === 'card', shut: false, go: () => travel.to('card') },
+    { name: 'Workbench', pressed: at === 'bench', shut: !open.bench, go: () => travel.to('bench') },
+  ];
   return (
     <div role="group" aria-label="View" className="ml-auto flex gap-0.5 rounded-xl bg-soft p-0.5">
-      {levels.map(([level, label]) => (
+      {places.map(({ name, pressed, shut, go }) => (
         <button
-          key={level}
+          key={name}
           type="button"
-          aria-pressed={value === level}
-          disabled={level === 'bench' && !id}
-          onClick={() => id && bench.show(id, level === 'bench')}
+          aria-pressed={pressed}
+          disabled={shut && !pressed}
+          onClick={go}
           className="min-h-9 cursor-pointer rounded-[0.625rem] px-3 text-sm text-muted disabled:cursor-default disabled:opacity-50 aria-pressed:bg-raise aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-sm"
         >
-          {label}
+          {name}
         </button>
       ))}
     </div>
+  );
+}
+
+/** What waits in the part that is looked at from afar, and the way to walk through it. */
+export function WorkThrough({ far, stack, travel }: { far: Far; stack: Stack; travel: Travel }) {
+  if (!far.look) return null;
+  const part = partOf(far.look, far.areas);
+  const name = part ? scopeName(part) : undefined;
+  const count = stack.countIn(part);
+  if (!count)
+    return (
+      <p className="truncate px-2 text-sm text-muted">
+        {name ? `${name} is done.` : 'Nothing is waiting for you.'}
+      </p>
+    );
+  return (
+    <Button variant="primary" size="sm" className="h-11 min-w-0" onClick={() => travel.work(part)}>
+      <span className="truncate">
+        Work through {name ?? 'everything'}, {count}
+      </span>
+    </Button>
   );
 }

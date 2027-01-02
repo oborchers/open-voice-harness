@@ -19,14 +19,14 @@ interface RefProps extends Reference {
 /** An HTML page starts at once, and nothing waits for a file to be drawn. */
 const nothing = () => {};
 
-const artifactQuery = ({ api }: Ports, id: string) => ({
+export const artifactQuery = ({ api }: Ports, id: string) => ({
   queryKey: ['texts', 'decision-ref', id],
   queryFn: () => api.referencedArtifact(id),
   refetchOnMount: 'always' as const,
   retry: false,
 });
 
-const sheetQuery = ({ api }: Ports, id: string) => ({
+export const sheetQuery = ({ api }: Ports, id: string) => ({
   queryKey: ['documents', id],
   queryFn: () => api.document(id),
   refetchOnMount: 'always' as const,
@@ -34,7 +34,7 @@ const sheetQuery = ({ api }: Ports, id: string) => ({
 });
 
 /** A file never changes, and it may arrive just after the question that names it. */
-const fileQuery = ({ api }: Ports, id: string) => ({
+export const fileQuery = ({ api }: Ports, id: string) => ({
   queryKey: ['basis-files', id],
   queryFn: () => api.basisFile(id),
   retry: 2,
@@ -110,7 +110,7 @@ const tall = 'bench-fill flex h-[60dvh] min-h-64 flex-col overflow-auto';
 const unnamed = 'Attachment';
 
 /** One artifact that the question points to, as it is now. Reading it here changes nothing. */
-function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
+export function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
   const { api, env } = ports;
   const { data, isError, refetch } = useQuery<Artifact>(artifactQuery(ports, id));
   const content = () => {

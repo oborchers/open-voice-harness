@@ -69,6 +69,7 @@ function readAgain(client: QueryClient) {
   refresh(client, 'texts');
   refresh(client, 'decisions');
   refresh(client, 'documents');
+  refresh(client, 'canvas-places');
 }
 
 /** A text appeared or changed. Another conversation's text shows only as an inbox change. */
@@ -82,6 +83,7 @@ function folderChanged(client: QueryClient, event: FolderEvent) {
   const { type } = event;
   if (type === 'canvas.present') notePresented(client, event);
   if (type === 'decision.changed') refresh(client, 'decisions');
+  if (type === 'canvas.changed') refresh(client, 'canvas-places');
   // A sheet shows the state of the decisions that it names.
   if (type === 'decision.changed' || type === 'document.changed') refresh(client, 'documents');
 }
