@@ -7,6 +7,7 @@ import { freePlace } from './placement';
 
 /** The size of a window that never had one, in cells. The screen may then fit it to its content. */
 export const sizes: Record<CanvasItem['kind'], Size> = {
+  file: { w: 32, h: 18 },
   decision: { w: 24, h: 18 },
   series: { w: 24, h: 20 },
   document: { w: 36, h: 32 },

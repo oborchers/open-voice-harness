@@ -160,7 +160,7 @@ function tidied(ports: CanvasPorts, run: Run): void {
 
 type Arranging = Exclude<
   CanvasCommand['action'],
-  'list' | 'undo' | 'redo' | CanvasPresent['action']
+  'list' | 'undo' | 'redo' | 'send' | 'withdraw' | CanvasPresent['action']
 >;
 
 const actions: Record<Arranging, (ports: CanvasPorts, run: Run) => Item | undefined | void> = {

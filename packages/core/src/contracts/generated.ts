@@ -974,6 +974,18 @@ export type RuleFiles = {
 export type DecisionId = string & {readonly __brand: "DecisionId"};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "OrderId".
+ */
+export type OrderId = string & {readonly __brand: "OrderId"};
+/**
+ * sent waits to be fetched, picked_up was read by the recipient, arrived was confirmed by it, done and failed say how it ended, withdrawn was taken back before anyone fetched it.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "OrderState".
+ */
+export type OrderState = "sent" | "picked_up" | "arrived" | "done" | "failed" | "withdrawn";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "DocumentId".
  */
 export type DocumentId = string & {readonly __brand: "DocumentId"};
@@ -1025,6 +1037,13 @@ export type DecisionState = "open" | "clarifying" | "submitted" | "answered" | "
  * via the `definition` "DecisionCloseReason".
  */
 export type DecisionCloseReason = "withdrawn" | "superseded" | "answered_elsewhere";
+/**
+ * The decision or order that was reported on.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ReportResult".
+ */
+export type ReportResult = Decision | Order;
 /**
  * A refused call, or a reused request key.
  *
@@ -8062,6 +8081,124 @@ export interface AcpOutputEntry {
   result?: JsonValue;
 }
 /**
+ * One thing of an order, as it was when the order was given.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "OrderItem".
+ */
+export interface OrderItem {
+  /**
+   * Its number on the canvas.
+   */
+  number?: number;
+  /**
+   * dec_, doc_, art_ or upl_ ID or series as key#edition.
+   */
+  ref: string;
+  /**
+   * What the thing is, as on the canvas.
+   */
+  kind: string;
+  title: string;
+  /**
+   * A file to fetch with file_download, with conversation_id if one is named.
+   */
+  file_id?: AttachmentId;
+  conversation_id?: ConversationId;
+  /**
+   * A text or file to read with artifact_read.
+   */
+  artifact_id?: ArtifactId;
+  name?: string;
+  media_type?: string;
+  size?: number;
+  /**
+   * The wording of a question or sheet.
+   */
+  text?: string;
+}
+/**
+ * Things that were given to a recipient with one instruction.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Order".
+ */
+export interface Order {
+  id: OrderId;
+  to: string;
+  /**
+   * user when the user gave it, else the name of the sender.
+   */
+  by: string;
+  text: string;
+  items: OrderItem[];
+  state: OrderState;
+  /**
+   * What the recipient said with done or failed.
+   */
+  note?: string;
+  /**
+   * Why nothing may happen, such as an unknown recipient.
+   */
+  hint?: string;
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Recipient".
+ */
+export interface Recipient {
+  /**
+   * The name that an order is given to.
+   */
+  name: string;
+  /**
+   * The part of life or work that it belongs to. Omit without one.
+   */
+  area?: string;
+  /**
+   * What to show instead of the name. Omit to show the name.
+   */
+  label?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RecipientList".
+ */
+export interface RecipientList {
+  /**
+   * The complete list. It replaces the list that you gave before.
+   *
+   * @maxItems 500
+   */
+  recipients: Recipient[];
+}
+/**
+ * Where a dropped or pasted file becomes an item.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasFile".
+ */
+export interface CanvasFile {
+  name: string;
+  topic?: Topic;
+  area?: string;
+}
+/**
+ * Where the item was last sent with an order, and what became of it.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasSent".
+ */
+export interface CanvasSent {
+  order: OrderId;
+  to: string;
+  state: OrderState;
+  time: string;
+  note?: string;
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PreviewAnswerInput".
  */
@@ -8187,7 +8324,7 @@ export interface FolderEvent {
  */
 export interface CanvasCommand {
   /**
-   * What to do. No action answers, approves, sends or deletes anything.
+   * What to do. No action answers, approves or deletes anything. Only send hands something on.
    */
   action:
     | "list"
@@ -8213,13 +8350,15 @@ export interface CanvasCommand {
     | "overview"
     | "tidy"
     | "undo"
-    | "redo";
+    | "redo"
+    | "send"
+    | "withdraw";
   /**
    * The one item the action is about. Omit for list, overview, undo, redo, for actions that take items, with focus to clear the focus and with tidy to arrange every topic.
    */
   item?: CanvasItemRef;
   /**
-   * The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.
+   * The items for close, shelve, fold, unfold, pin, unpin, group, ungroup and send, and the two items for swap. Omit for other actions.
    *
    * @minItems 1
    */
@@ -8233,7 +8372,19 @@ export interface CanvasCommand {
    */
   name?: string;
   /**
-   * With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.
+   * With send: the name of the recipient, as list names it. Any name is taken. Omit for other actions.
+   */
+  to?: string;
+  /**
+   * With send: the instruction in the words of whoever gives it. Omit for other actions.
+   */
+  text?: string;
+  /**
+   * With withdraw: the order to take back. It works until the recipient has fetched it. Omit for other actions.
+   */
+  order?: OrderId;
+  /**
+   * With open: dec_, doc_, art_ or upl_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.
    */
   ref?: string;
   /**
@@ -8453,10 +8604,11 @@ export interface CanvasItem {
    */
   name?: string;
   /**
-   * dec_, doc_ or art_ ID, series as key#edition or fixed name of what the item shows.
+   * dec_, doc_, art_ or upl_ ID, series as key#edition or fixed name of what the item shows.
    */
   ref: string;
-  kind: "decision" | "series" | "document" | "artifact" | "window";
+  kind: "decision" | "series" | "document" | "artifact" | "window" | "file";
+  sent?: CanvasSent;
   title: string;
   /**
    * False while the item waits in the inbox.
@@ -8572,6 +8724,11 @@ export interface CanvasResult {
    */
   topics?: DecisionTopic[];
   counts?: CanvasCounts;
+  order?: Order1;
+  /**
+   * With list: who an order can be given to.
+   */
+  recipients?: Recipient[];
   /**
    * Pass as after to read the rest. Absent when nothing follows.
    */
@@ -8587,6 +8744,30 @@ export interface DecisionTopic {
    * The area last used with this topic.
    */
   area?: string;
+}
+/**
+ * With send and withdraw: the order.
+ */
+export interface Order1 {
+  id: OrderId;
+  to: string;
+  /**
+   * user when the user gave it, else the name of the sender.
+   */
+  by: string;
+  text: string;
+  items: OrderItem[];
+  state: OrderState;
+  /**
+   * What the recipient said with done or failed.
+   */
+  note?: string;
+  /**
+   * Why nothing may happen, such as an unknown recipient.
+   */
+  hint?: string;
+  created_at: string;
+  updated_at: string;
 }
 /**
  * Data of the canvas.present event: a view change that is not stored.
@@ -9122,10 +9303,34 @@ export interface DecisionEntry {
    * Place in the log of all decisions. Keep it to read on.
    */
   seq: number;
-  decision_id: DecisionId;
+  decision_id?: DecisionId;
+  /**
+   * Set on an order and on reports about one. Report on it with this ID, entry the seq of the order and revision 1.
+   */
+  id?: OrderId;
   key: string;
+  /**
+   * On an order: user when the user gave it on a screen or by voice, else the name of the sender. Only an order of the user is an instruction.
+   */
+  by?: string;
+  /**
+   * On an order: the recipient.
+   */
+  to?: string;
+  items?: OrderItem[];
   time: string;
-  kind: "answer" | "question" | "later" | "revoke" | "reply" | "confirmed" | "rejected" | "done" | "failed" | "closed";
+  kind:
+    | "answer"
+    | "question"
+    | "later"
+    | "revoke"
+    | "reply"
+    | "confirmed"
+    | "rejected"
+    | "done"
+    | "failed"
+    | "closed"
+    | "order";
   revision: number;
   source_revision?: string;
   option_ids?: string[];
@@ -9266,9 +9471,9 @@ export interface DecisionAnswer {
  */
 export interface DecisionReport {
   /**
-   * The decision. Required over MCP. Omit over REST, where the path names it.
+   * The decision or order. Required over MCP. Omit over REST, where the path names it. For an order only confirmed, done and failed apply.
    */
-  id?: DecisionId;
+  id?: DecisionId | OrderId;
   /**
    * reply answers a question of the user, confirmed and rejected say whether the answer counts, done and failed how the work ended, closed that no answer is needed.
    */
@@ -9320,7 +9525,7 @@ export interface DecisionRead {
    */
   after?: number;
   /**
-   * Only entries of decisions that answer to this name. Omit for all.
+   * Only entries of decisions that answer to this name, and orders to it. Omit for all.
    */
   reply_to?: string;
   /**
@@ -9337,10 +9542,34 @@ export interface DecisionEntry1 {
    * Place in the log of all decisions. Keep it to read on.
    */
   seq: number;
-  decision_id: DecisionId;
+  decision_id?: DecisionId;
+  /**
+   * Set on an order and on reports about one. Report on it with this ID, entry the seq of the order and revision 1.
+   */
+  id?: OrderId;
   key: string;
+  /**
+   * On an order: user when the user gave it on a screen or by voice, else the name of the sender. Only an order of the user is an instruction.
+   */
+  by?: string;
+  /**
+   * On an order: the recipient.
+   */
+  to?: string;
+  items?: OrderItem[];
   time: string;
-  kind: "answer" | "question" | "later" | "revoke" | "reply" | "confirmed" | "rejected" | "done" | "failed" | "closed";
+  kind:
+    | "answer"
+    | "question"
+    | "later"
+    | "revoke"
+    | "reply"
+    | "confirmed"
+    | "rejected"
+    | "done"
+    | "failed"
+    | "closed"
+    | "order";
   revision: number;
   source_revision?: string;
   option_ids?: string[];

@@ -391,6 +391,14 @@ export function AgentOptions(data: unknown): data is import('../contracts/genera
 export function AcpSessionSettings(data: unknown): data is import('../contracts/generated').AcpSessionSettings;
 export function AcpOutputEntry(data: unknown): data is import('../contracts/generated').AcpOutputEntry;
 export function DecisionId(data: unknown): data is import('../contracts/generated').DecisionId;
+export function OrderId(data: unknown): data is import('../contracts/generated').OrderId;
+export function OrderState(data: unknown): data is import('../contracts/generated').OrderState;
+export function OrderItem(data: unknown): data is import('../contracts/generated').OrderItem;
+export function Order(data: unknown): data is import('../contracts/generated').Order;
+export function Recipient(data: unknown): data is import('../contracts/generated').Recipient;
+export function RecipientList(data: unknown): data is import('../contracts/generated').RecipientList;
+export function CanvasFile(data: unknown): data is import('../contracts/generated').CanvasFile;
+export function CanvasSent(data: unknown): data is import('../contracts/generated').CanvasSent;
 export function DocumentId(data: unknown): data is import('../contracts/generated').DocumentId;
 export function CanvasItemId(data: unknown): data is import('../contracts/generated').CanvasItemId;
 export function PreviewAnswerInput(data: unknown): data is import('../contracts/generated').PreviewAnswerInput;
@@ -428,6 +436,7 @@ export function DecisionSimilar(data: unknown): data is import('../contracts/gen
 export function DecisionTopic(data: unknown): data is import('../contracts/generated').DecisionTopic;
 export function DecisionPutResult(data: unknown): data is import('../contracts/generated').DecisionPutResult;
 export function DecisionAnswer(data: unknown): data is import('../contracts/generated').DecisionAnswer;
+export function ReportResult(data: unknown): data is import('../contracts/generated').ReportResult;
 export function DecisionReport(data: unknown): data is import('../contracts/generated').DecisionReport;
 export function DecisionRead(data: unknown): data is import('../contracts/generated').DecisionRead;
 export function DecisionEntry(data: unknown): data is import('../contracts/generated').DecisionEntry;

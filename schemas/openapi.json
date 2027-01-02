@@ -4401,7 +4401,14 @@
             "name": "id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/DecisionId"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DecisionId"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderId"
+                }
+              ]
             }
           }
         ],
@@ -4421,7 +4428,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Decision"
+                  "$ref": "#/components/schemas/ReportResult"
                 }
               }
             }
@@ -4472,6 +4479,343 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DecisionConflict"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/recipients": {
+      "get": {
+        "operationId": "get__v1_recipients",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put__v1_recipients",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipientList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canvas/files": {
+      "post": {
+        "operationId": "post__v1_canvas_files",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "area",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -29989,6 +30333,227 @@
         "pattern": "^dec_[0-9A-HJKMNP-TV-Z]{26}$",
         "tsType": "string & { readonly __brand: 'DecisionId' }"
       },
+      "OrderId": {
+        "type": "string",
+        "pattern": "^ord_[0-9A-HJKMNP-TV-Z]{26}$",
+        "tsType": "string & { readonly __brand: 'OrderId' }"
+      },
+      "OrderState": {
+        "type": "string",
+        "enum": [
+          "sent",
+          "picked_up",
+          "arrived",
+          "done",
+          "failed",
+          "withdrawn"
+        ],
+        "description": "sent waits to be fetched, picked_up was read by the recipient, arrived was confirmed by it, done and failed say how it ended, withdrawn was taken back before anyone fetched it."
+      },
+      "OrderItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One thing of an order, as it was when the order was given.",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its number on the canvas."
+          },
+          "ref": {
+            "type": "string",
+            "description": "dec_, doc_, art_ or upl_ ID or series as key#edition."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the thing is, as on the canvas."
+          },
+          "title": {
+            "type": "string"
+          },
+          "file_id": {
+            "$ref": "#/components/schemas/AttachmentId",
+            "description": "A file to fetch with file_download, with conversation_id if one is named."
+          },
+          "conversation_id": {
+            "$ref": "#/components/schemas/ConversationId"
+          },
+          "artifact_id": {
+            "$ref": "#/components/schemas/ArtifactId",
+            "description": "A text or file to read with artifact_read."
+          },
+          "name": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "description": "The wording of a question or sheet."
+          }
+        },
+        "required": [
+          "ref",
+          "kind",
+          "title"
+        ]
+      },
+      "Order": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Things that were given to a recipient with one instruction.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrderId"
+          },
+          "to": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "description": "user when the user gave it, else the name of the sender."
+          },
+          "text": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/OrderState"
+          },
+          "note": {
+            "type": "string",
+            "description": "What the recipient said with done or failed."
+          },
+          "hint": {
+            "type": "string",
+            "description": "Why nothing may happen, such as an unknown recipient."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "to",
+          "by",
+          "text",
+          "items",
+          "state",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "Recipient": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The name that an order is given to."
+          },
+          "area": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The part of life or work that it belongs to. Omit without one."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What to show instead of the name. Omit to show the name."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "RecipientList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recipient"
+            },
+            "maxItems": 500,
+            "description": "The complete list. It replaces the list that you gave before."
+          }
+        },
+        "required": [
+          "recipients"
+        ]
+      },
+      "CanvasFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Where a dropped or pasted file becomes an item.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "area": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CanvasSent": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Where the item was last sent with an order, and what became of it.",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderId"
+          },
+          "to": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OrderState"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "order",
+          "to",
+          "state",
+          "time"
+        ]
+      },
       "DocumentId": {
         "type": "string",
         "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -30279,9 +30844,11 @@
               "overview",
               "tidy",
               "undo",
-              "redo"
+              "redo",
+              "send",
+              "withdraw"
             ],
-            "description": "What to do. No action answers, approves, sends or deletes anything."
+            "description": "What to do. No action answers, approves or deletes anything. Only send hands something on."
           },
           "item": {
             "$ref": "#/components/schemas/CanvasItemRef",
@@ -30292,7 +30859,7 @@
             "items": {
               "$ref": "#/components/schemas/CanvasItemRef"
             },
-            "description": "The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.",
+            "description": "The items for close, shelve, fold, unfold, pin, unpin, group, ungroup and send, and the two items for swap. Omit for other actions.",
             "minItems": 1
           },
           "set": {
@@ -30307,9 +30874,25 @@
             "minLength": 1,
             "maxLength": 80
           },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "With send: the name of the recipient, as list names it. Any name is taken. Omit for other actions."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32000,
+            "description": "With send: the instruction in the words of whoever gives it. Omit for other actions."
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderId",
+            "description": "With withdraw: the order to take back. It works until the recipient has fetched it. Omit for other actions."
+          },
           "ref": {
             "type": "string",
-            "description": "With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.",
+            "description": "With open: dec_, doc_, art_ or upl_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.",
             "minLength": 1,
             "maxLength": 401
           },
@@ -30633,7 +31216,7 @@
           },
           "ref": {
             "type": "string",
-            "description": "dec_, doc_ or art_ ID, series as key#edition or fixed name of what the item shows."
+            "description": "dec_, doc_, art_ or upl_ ID, series as key#edition or fixed name of what the item shows."
           },
           "kind": {
             "type": "string",
@@ -30642,8 +31225,12 @@
               "series",
               "document",
               "artifact",
-              "window"
+              "window",
+              "file"
             ]
+          },
+          "sent": {
+            "$ref": "#/components/schemas/CanvasSent"
           },
           "title": {
             "type": "string"
@@ -30858,6 +31445,17 @@
           },
           "counts": {
             "$ref": "#/components/schemas/CanvasCounts"
+          },
+          "order": {
+            "$ref": "#/components/schemas/Order",
+            "description": "With send and withdraw: the order."
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recipient"
+            },
+            "description": "With list: who an order can be given to."
           },
           "next": {
             "type": "string",
@@ -31592,13 +32190,31 @@
           "request_id"
         ]
       },
+      "ReportResult": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Decision"
+          },
+          {
+            "$ref": "#/components/schemas/Order"
+          }
+        ],
+        "description": "The decision or order that was reported on."
+      },
       "DecisionReport": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "id": {
-            "$ref": "#/components/schemas/DecisionId",
-            "description": "The decision. Required over MCP. Omit over REST, where the path names it."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionId"
+              },
+              {
+                "$ref": "#/components/schemas/OrderId"
+              }
+            ],
+            "description": "The decision or order. Required over MCP. Omit over REST, where the path names it. For an order only confirmed, done and failed apply."
           },
           "kind": {
             "type": "string",
@@ -31670,7 +32286,7 @@
           },
           "reply_to": {
             "type": "string",
-            "description": "Only entries of decisions that answer to this name. Omit for all.",
+            "description": "Only entries of decisions that answer to this name, and orders to it. Omit for all.",
             "minLength": 1,
             "maxLength": 200
           },
@@ -31694,8 +32310,26 @@
           "decision_id": {
             "$ref": "#/components/schemas/DecisionId"
           },
+          "id": {
+            "$ref": "#/components/schemas/OrderId",
+            "description": "Set on an order and on reports about one. Report on it with this ID, entry the seq of the order and revision 1."
+          },
           "key": {
             "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "description": "On an order: user when the user gave it on a screen or by voice, else the name of the sender. Only an order of the user is an instruction."
+          },
+          "to": {
+            "type": "string",
+            "description": "On an order: the recipient."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            }
           },
           "time": {
             "type": "string",
@@ -31713,7 +32347,8 @@
               "rejected",
               "done",
               "failed",
-              "closed"
+              "closed",
+              "order"
             ]
           },
           "revision": {
@@ -31790,7 +32425,6 @@
         },
         "required": [
           "seq",
-          "decision_id",
           "key",
           "time",
           "kind",

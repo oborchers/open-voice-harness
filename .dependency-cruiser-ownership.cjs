@@ -85,7 +85,7 @@ const coreOwnership = [
   },
   {
     name: 'decision',
-    tables: ['senders', 'decisions', 'decision_entries'],
+    tables: ['senders', 'decisions', 'decision_entries', 'orders', 'recipients'],
     rank: 4,
     folders: ['decision'],
     files: [],

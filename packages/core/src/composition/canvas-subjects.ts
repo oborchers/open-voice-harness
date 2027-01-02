@@ -1,5 +1,6 @@
 import type { DatabasePort, DecisionId, DecisionState } from '../contracts';
 import type { CanvasSubject } from '../canvas';
+import type { FolderFiles } from './order-things';
 
 const windows: Record<string, string> = { inbox: 'Inbox', sessions: 'Sessions' };
 
@@ -89,13 +90,29 @@ export function decisionLine(db: DatabasePort, folder: string, ref: string) {
   return found ?? undefined;
 }
 
-/** What a reference of the canvas names: a fixed window, a text, a decision, a sheet or a series. */
+function ofFile(files: FolderFiles, id: string): CanvasSubject | undefined {
+  const file = files(id);
+  if (!file) return;
+  const { name, principal, sender, topic, area } = file;
+  return subject('file', {
+    title: name,
+    sender: principal === 'user' ? null : sender,
+    topic: topic ?? null,
+    area: area ?? null,
+  });
+}
+
+/**
+ * What a reference of the canvas names: a fixed window, a text, a decision, a sheet, a series or a
+ * file that belongs to no conversation.
+ */
 export function canvasSubject(
-  db: DatabasePort,
+  { db, file }: { db: DatabasePort; file: FolderFiles },
   folder: string,
   ref: string,
 ): CanvasSubject | undefined {
   if (Object.hasOwn(windows, ref)) return { kind: 'window', title: windows[ref]! };
+  if (ref.startsWith('upl_')) return ofFile(file, ref);
   const known = queries[ref.slice(0, 4) as keyof typeof queries];
   const { kind, sql } = known ?? { kind: 'series' as const, sql: series };
   return subject(kind, db.query(sql).get(folder, ref) as Row | null);

@@ -319,7 +319,14 @@ test('a part moves next to another window, and its step is taken back alone', ()
 test('a file that a question rests on is named by its file name', () => {
   const { store, put, bench, of } = home();
   const file = `upl_${'1'.padStart(26, '0')}`;
-  store.workspace.followBasisNames((id) => (id === file ? 'Budget.pdf' : undefined));
+  const budget = {
+    name: 'Budget.pdf',
+    mediaType: 'application/pdf',
+    size: 1,
+    principal: 'local',
+    sender: 'local',
+  };
+  store.workspace.followBasisFiles((id) => (id === file ? budget : undefined));
   const id = put('offer', { refs: [file] });
   bench({ action: 'open', ref: id });
   expect(of(id).parts).toMatchObject([{ part: file, title: 'Budget.pdf' }]);

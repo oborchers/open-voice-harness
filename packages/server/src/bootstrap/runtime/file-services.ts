@@ -20,7 +20,7 @@ export function fileServices(
   cleanup.unshift(followFiles({ store, files: attachments, folder: loaded.cwd }));
   const folder = bytesHash(Buffer.from(loaded.cwd)).slice(0, 32);
   const basis = new BasisFiles(`${loaded.home}/state/basis-files/${folder}`);
-  store.workspace.followBasisNames((id) => basis.get(id as AttachmentId)?.name);
+  store.workspace.followBasisFiles((id) => basis.get(id as AttachmentId));
   const retention = { store, folder: loaded.cwd, files: basis, now: Date.now };
   cleanup.unshift(basisRetention(retention, scheduler));
   return { attachments, files: clientFiles(store, loaded, attachments, basis, current) };

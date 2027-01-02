@@ -1,5 +1,12 @@
 import { topicKey, topicsInUse } from '../contracts';
-import type { CanvasClass, CanvasItem, CanvasItemId, CanvasResult, CanvasView } from '../contracts';
+import type {
+  CanvasClass,
+  CanvasItem,
+  CanvasItemId,
+  CanvasResult,
+  CanvasSent,
+  CanvasView,
+} from '../contracts';
 import type { Fields } from './fields';
 import { sizeOf, whereOf } from './grid';
 import { rectOf, type Item } from './items';
@@ -12,6 +19,8 @@ export interface Presentation {
   fields: Fields;
   /** The topics of decisions and sheets by their key, in the order of their first use. */
   topics: ReturnType<typeof topicsInUse>;
+  /** Where an item went with an order. */
+  sent(ref: string): CanvasSent | undefined;
 }
 
 /** What a model needs of the place of a window. The phone has no windows and so no place. */
@@ -44,6 +53,7 @@ function subjectOf({ fields, topics }: Presentation, { ref }: Item) {
 export function presentItem(context: Presentation, item: Item): CanvasItem {
   const subject = context.fields.subject(item.ref);
   const kind = subject?.kind ?? 'artifact';
+  const sent = context.sent(item.ref);
   return {
     id: item.id,
     ...(item.number === null ? { name: item.ref } : { number: item.number }),
@@ -58,6 +68,7 @@ export function presentItem(context: Presentation, item: Item): CanvasItem {
     pinned: item.pinned,
     ...(item.set !== null && { set: item.set }),
     ...(context.selected === item.id && { selected: true }),
+    ...(sent && { sent }),
     views: views(item),
   };
 }
