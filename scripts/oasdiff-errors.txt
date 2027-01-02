@@ -105,3 +105,6 @@ DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionR
 DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/topic` response property's maxLength was increased from `80` to `200` for the response status `409`
 DR-2251 POST /v1/decisions/{id}/report the `content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `200`
 DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `409`
+# https://github.com/oborchers/open-voice-harness/pull/475: a file of the working folder belongs to no
+# conversation. A caller that looks one up by conversation_id still gets it back.
+DR-2265 GET /v1/files/{file} the response property `conversation_id` became optional for the status `200`
