@@ -21859,6 +21859,13 @@
           },
           "problem": {
             "type": "string"
+          },
+          "nativeMediaTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "File types the typed text model receives as they are. Text files and JSON also reach it, as quoted text. It gets every other file as name and type."
           }
         },
         "required": [
@@ -26601,7 +26608,8 @@
             "items": {
               "type": "string",
               "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
-            }
+            },
+            "description": "The only file types that are accepted. Omit it to accept every file."
           }
         },
         "required": []

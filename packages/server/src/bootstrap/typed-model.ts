@@ -7,7 +7,13 @@ import type {
   RuntimeConfig,
   SelectedLive,
 } from '@ovh/core/contracts';
-import { fitsTextProvider, sdkModelProvider, textChoiceModels } from '@ovh/live';
+import {
+  fitsTextProvider,
+  nativeMediaTypes,
+  sdkModelProvider,
+  textChoiceModels,
+  usesResponses,
+} from '@ovh/live';
 import { modelHttp } from '../platform/model';
 import { liveSecrets } from './secrets';
 import type { SecretOptions } from '../platform/secrets';
@@ -73,6 +79,7 @@ function textFacts(config: ModelConfig) {
     model: config.model,
     selectable: choices.length > 0,
     efforts: known ? [...known.efforts] : ([] as string[]),
+    nativeMediaTypes: [...nativeMediaTypes(config.adapter, usesResponses(config))],
     ...(effort ? { effort } : {}),
   };
 }

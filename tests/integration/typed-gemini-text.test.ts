@@ -245,7 +245,9 @@ test('the text choice follows the provider and the other choice rests until you 
   await f.send('First');
 
   f.switchTo('gemini-live');
-  expect(await f.json<ConversationTextModelSettings>(path)).toEqual({
+  const { nativeMediaTypes, ...switched } = await f.json<ConversationTextModelSettings>(path);
+  expect(nativeMediaTypes).toContain('image/heic');
+  expect(switched).toEqual({
     model: 'gemini-helium',
     defaultModel: 'gemini-helium',
     selectable: true,

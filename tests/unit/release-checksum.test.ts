@@ -70,7 +70,7 @@ const noAdapter = {
   'prices and billing, which change no conversation': live('adapter-billing', 'model-pricing'),
   'the offline test adapter': live('fake-live'),
   'text models, titles and summaries, which have their own probes': [
-    ...live('model-messages', 'model-provider', 'model-usage', 'summary'),
+    ...live('model-files', 'model-messages', 'model-provider', 'model-usage', 'summary'),
     'packages/live/src/generated/summary.ts',
   ],
   'no probed flow runs a web search or a coding agent': live('agent-launch', 'web-search'),

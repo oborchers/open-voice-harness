@@ -191,8 +191,8 @@ test('refused declarations, expired and unknown addresses and foreign conversati
   expect((await s.tool('file_upload', { ...valid, size: 4097 }))['rpc']).toBe(
     'File exceeds the 4096 byte limit',
   );
-  expect((await s.tool('file_upload', { ...valid, media_type: 'text/x-script' }))['rpc']).toBe(
-    'File media type text/x-script is not allowed',
+  expect((await s.tool('file_upload', { ...valid, media_type: 'text' }))['rpc']).toBe(
+    'File media type text is not allowed',
   );
   const elsewhere = s.runtime.store.create(join(s.options.root, 'elsewhere'));
   const foreign = s.runtime.store.session(elsewhere.id).conversationId;

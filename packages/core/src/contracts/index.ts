@@ -3,7 +3,13 @@ export { runtimeErrorClass } from './runtime-failure';
 export type * from './ports';
 export type * from './live-adapter';
 export { localAttachmentId, parseId } from './ids';
-export { playableMedia } from './media';
+export {
+  allowsMediaType,
+  attachmentKind,
+  playableMedia,
+  textMediaType,
+  wellFormedMediaType,
+} from './media';
 export type { IdTypes } from './ids';
 export { operationTraceId } from './trace-id';
 export type * from './tools';

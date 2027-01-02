@@ -1,5 +1,5 @@
 import { FileText, X } from 'lucide-react';
-import { fileSize } from '../state/attachments';
+import { fileSize, unreadByModel } from '../state/attachments';
 import type { DraftFile } from '../state/attachments';
 
 /** What will go with the next message, each removable. */
@@ -7,10 +7,13 @@ export function DraftFiles({
   files,
   disabled,
   remove,
+  native,
 }: {
   files: DraftFile[];
   disabled: boolean;
   remove: (key: string) => void;
+  /** What the text model reads as it is. Unknown until the server has told. */
+  native: readonly string[] | undefined;
 }) {
   if (!files.length) return null;
   return (
@@ -29,6 +32,9 @@ export function DraftFiles({
               <span className="min-w-0 text-left">
                 <span className="block truncate text-sm">{file.name}</span>
                 <span className="block text-xs text-muted">{fileSize(file.file.size)}</span>
+                {unreadByModel(file.mediaType, native) && (
+                  <span className="block truncate text-xs text-muted">Model can’t read it</span>
+                )}
               </span>
             </span>
           )}

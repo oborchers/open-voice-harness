@@ -355,8 +355,9 @@ never through a model. A local file path is never accepted.
 | Fetch   |                 | `GET <download_url>`                        | the raw bytes as an attachment                         |
 
 `file_upload` takes `conversation_id`, `name`, `media_type`, `size`, `sha256` (lowercase
-hexadecimal), and optionally `sender` and `idempotency_key`. The type must be in
-`profile.attachments.mediaTypes` and the size within `profile.attachments.maxBytes`. The
+hexadecimal), and optionally `sender` and `idempotency_key`. Any `type/subtype` is
+accepted unless `profile.attachments.mediaTypes` names the types, and the size must be
+within `profile.attachments.maxBytes`. The
 received bytes must match size and SHA-256. A PNG, JPEG, GIF or WebP must also be what it
 claims to be. A rejected attempt stores nothing and the same address takes another one until
 it expires. Uploading shows nothing to the user. For a PDF or HTML file the send request
