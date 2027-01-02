@@ -9,6 +9,8 @@ export interface Lay {
   bench: Bench;
   /** The window of one part of the question, `question` for the question itself. */
   window: (part: string) => BenchWindow | undefined;
+  /** Shows the question as its card, which holds everything in sight. */
+  card: () => void;
 }
 
 export const LayContext = createContext<Lay | undefined>(undefined);

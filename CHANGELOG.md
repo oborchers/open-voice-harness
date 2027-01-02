@@ -10,7 +10,7 @@
 - What you placed never moves by itself. "Tidy up" in the menu arranges everything, and Cmd or Ctrl and Z take the last change back.
 - A window that a sender moved or brought names it, with "Undo" beside it.
 - The × of a window takes it off the workbench only. The thing stays in the overview.
-- An approval no longer holds its parts: you can take them off. Your answer is sent only once all that it covers is in sight; else the first tap brings it back.
+- An approval no longer holds its parts: you can take them off. Your answer is sent only once all that it covers is in sight; else the first tap opens the card, which shows everything, and sends nothing.
 - The buttons "Add …", "Bring back …" and "Reset layout" are gone. Drag from the overview, and bring a part back in the menu of a window.
 
 ### A workbench that the server keeps

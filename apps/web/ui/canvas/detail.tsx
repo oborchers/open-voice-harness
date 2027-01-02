@@ -152,7 +152,7 @@ interface Acting {
   setPanel: (panel: Panel) => void;
   /** How much of what an approval points to is not on the card. */
   unshown: number;
-  /** What it covers had to be brought back into sight, so the answer was not sent yet. */
+  /** What it covers was not all in sight, so the card shows it and nothing was sent yet. */
   brought: boolean;
   /** On the workbench: no walk through the cards from here. */
   laid: boolean;
@@ -178,7 +178,7 @@ function Keys(props: DetailProps & Version & Acting) {
       <Delivery answers={answers} id={id} taken={() => answered(id, order)} />
       {props.brought && (
         <p role="status" className="text-sm font-medium text-warn">
-          Brought into sight what this covers. Press your answer again.
+          This is all that your answer covers. Press your answer again.
         </p>
       )}
       {shown.content.form === 'approval' && props.unshown > 0 && (

@@ -230,7 +230,7 @@ export function CanvasView(props: CanvasViewProps) {
                   open={travelling.card}
                   swap={places.swap}
                   carry={carried.carry}
-                  lay={(ref) => void bench.lay(ref)}
+                  lay={(ref, title) => void bench.lay(ref, undefined, title)}
                   lying={lying}
                 />
               )

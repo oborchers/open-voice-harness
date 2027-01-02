@@ -441,20 +441,11 @@ test('an approval is sent only once all that it covers is in sight', async () =>
   expect(shown()).toBe(`shown ${decisionId(3)} 1 false`);
   await click('AFirst');
   expect(value.answered).toEqual([]);
-  // What was taken off is laid there again, what lies behind comes to the front.
-  expect(sent(value)).toEqual([
-    { action: 'open', item: 1, part: art(1) },
-    { action: 'raise', item: 2 },
-  ]);
-  // The server lays the one there again and has the other in front.
-  value.benchItems = [
-    { ...question, parts: parts(false) },
-    item(2, art(2), placed(5000, 3000, 2000, 2000, { z: 4 }), { title: 'Second' }),
-    item(3, sheetId, placed(6000, 4000, 2000, 1000, { z: 3 }), { title: 'Notes' }),
-  ];
-  await changed(value);
+  // The card holds everything in sight; the workbench is left as it was.
+  expect(stage()).toBeNull();
+  expect(sent(value)).toEqual([]);
   expect(shown()).toBe(`shown ${decisionId(3)} 1 true`);
-  expect(document.body.textContent).toContain('Brought into sight what this covers.');
+  expect(document.body.textContent).toContain('This is all that your answer covers.');
   await click('AFirst');
   expect(value.answered).toHaveLength(1);
 });
@@ -483,6 +474,7 @@ test('a window of the overview is added by its menu, or carried over the switch'
   await run(() => pointer(press(decisionId(1)), 'pointerup', 480, 400));
   expect(last(value)).toEqual({ action: 'open', ref: decisionId(1), x: 3400, y: 1800 });
   expect(document.querySelector('.carried')).toBeNull();
+  expect(document.body.textContent).toContain('Question 1? was added.');
 });
 
 test('Escape gives up a carried window and goes back to the overview', async () => {
@@ -582,10 +574,7 @@ test('a covered question and the file of a sheet keep an approval from being see
   await view('Workbench');
   await click('AFirst');
   expect(value.answered).toEqual([]);
-  expect(sent(value)).toEqual([
-    { action: 'raise', item: 1 },
-    { action: 'open', item: 1, part: upload },
-  ]);
+  expect(stage()).toBeNull();
 });
 
 test('a window taken up again keeps its place when an earlier command is through', async () => {
@@ -612,6 +601,24 @@ test('after a reload the card of a page leaves a workbench with things on it alo
   await render(value);
   await view('Workbench');
   expect(value.commands).toEqual([]);
+});
+
+test('what leads to another card or the list leaves the workbench', async () => {
+  const value = app();
+  value.decisions = [decision(1, { refs: [decisionId(2)], area: 'Home' }), decision(2)];
+  value.benchItems = [
+    item(1, decisionId(1), placed(0, 0, 2400, 2800), { parts: [piece(decisionId(2), 2400)] }),
+  ];
+  await render(value);
+  await view('Workbench');
+  await click('Open related question');
+  expect(stage()).toBeNull();
+  expect(title()).toBe('Question 2?');
+  await click('Previous');
+  await view('Workbench');
+  await choose(document.querySelector('h2[tabindex]')!, 'Show all questions');
+  expect(stage()).toBeNull();
+  expect(document.querySelector('[data-list]')).not.toBeNull();
 });
 
 test('a phone has no workbench', async () => {

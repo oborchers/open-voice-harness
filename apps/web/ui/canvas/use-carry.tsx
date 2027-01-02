@@ -95,10 +95,10 @@ export function useCarry(carrying: Carrying) {
       const over = overAt(at);
       const { bench, shown: there, stage: on } = latest.current;
       end();
-      if (over === 'switch') void bench.lay(tile.id);
+      if (over === 'switch') void bench.lay(tile.id, undefined, tile.title);
       else if (over === 'surface') {
         const box = on()!.getBoundingClientRect();
-        void bench.lay(tile.id, asOne(tile) ? undefined : onSurface(box, at));
+        void bench.lay(tile.id, asOne(tile) ? undefined : onSurface(box, at), tile.title);
       }
       return !!over || there;
     },

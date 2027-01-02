@@ -18,7 +18,7 @@ export interface FieldProps {
   /** Takes a window to the workbench. */
   carry: Carry;
   /** Adds a thing to the workbench, and what lies there already. */
-  lay: (ref: string) => void;
+  lay: (ref: string, title: string) => void;
   lying: ReadonlySet<string>;
 }
 
@@ -73,7 +73,7 @@ function Windows(props: FieldProps) {
         drop={placed ? dropIn(props, layout, lane, tile) : undefined}
         open={() => props.open(tile.open)}
         carry={props.carry}
-        lay={() => props.lay(tile.id)}
+        lay={() => props.lay(tile.id, tile.title)}
         lying={props.lying.has(tile.id)}
       />
     );

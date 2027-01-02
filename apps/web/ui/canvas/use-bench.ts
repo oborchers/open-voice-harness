@@ -179,9 +179,12 @@ export function useBench(ports: Ports, enabled: boolean) {
       void send({ action: 'close', items: [first, ...more] });
     },
     bringBack: ({ item, part }: Away) => void send({ action: 'open', item, part }),
-    /** Lays something there, with `at` where it was let go. */
-    async lay(ref: string, at?: Point) {
-      setDone(undefined);
+    /**
+     * Lays something there, with `at` where it was let go. One that was added from the overview
+     * is named, so that it can be taken back.
+     */
+    async lay(ref: string, at?: Point, added?: string) {
+      setDone(added && `${added} was added.`);
       setLaying(ref);
       await send({ action: 'open', ref, ...at });
       setLaying(undefined);

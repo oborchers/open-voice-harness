@@ -170,23 +170,29 @@ const bySeries = (a: Decision, b: Decision) =>
   (a.content.series?.position ?? 0) - (b.content.series?.position ?? 0) ||
   a.created_at.localeCompare(b.created_at);
 
-/** What the stage shows while the workbench is the view: its question and nothing of the stack. */
-const onWorkbench = (stack: Stack, bench: Bench): Stack => ({
+/**
+ * What the stage shows while the workbench is the view: its question and nothing of the stack.
+ * Whatever leads to another card or to the list leaves the workbench first.
+ */
+const onWorkbench = (stack: Stack, bench: Bench, leave: () => void): Stack => ({
   ...stack,
   decision: questionThere(bench, stack),
   sheet: undefined,
   artifact: undefined,
   listed: false,
   asked: false,
+  choose: (id) => (leave(), stack.choose(id)),
+  list: (listed) => (leave(), stack.list(listed)),
+  narrowTo: (part) => (leave(), stack.narrowTo(part)),
 });
 
 /** The question with the windows of its parts. */
-function layOf(bench: Bench, { decision }: Stack): Lay | undefined {
+function layOf(bench: Bench, { decision }: Stack, card: (id: string) => void): Lay | undefined {
   if (!decision) return;
   const ref = tileId(decision);
   const window = (part: string) =>
     bench.windows.find(({ key }) => key === windowKey(ref, part === 'question' ? '' : part));
-  return { bench, window };
+  return { bench, window, card: () => card(decision.id) };
 }
 
 /** The things of the workbench, which stay once they were looked at, so that nothing reloads. */
@@ -225,14 +231,16 @@ interface Large extends StageProps, Placing {
 /** The middle of the canvas. A large screen places it and keeps the counter with it. */
 export function Stage({ counter, far, field, bench, ...props }: Large) {
   const laid = !props.narrow && props.answers.bench.shown;
-  const stack = laid ? onWorkbench(props.stack, bench) : props.stack;
+  const leave = () => props.answers.bench.show(false);
+  const stack = laid ? onWorkbench(props.stack, bench, leave) : props.stack;
+  const card = (id: string) => (leave(), props.stack.open(id));
   const { decision, sheet, artifact, listed } = stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
   useRegistered(far.element, far.at, !!far.look);
   if (props.narrow) return <Middle {...props} />;
   return (
-    <LayContext.Provider value={laid ? layOf(bench, stack) : undefined}>
+    <LayContext.Provider value={laid ? layOf(bench, stack, card) : undefined}>
       <div
         ref={far.stage}
         data-stage=""
