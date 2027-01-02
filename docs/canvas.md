@@ -402,6 +402,9 @@ it is off, their texts and fields are the ones without the preview.
   back by voice.
 - **Shown.** A card that a browser reports on a visible page counts as shown, whether or not the
   voice used a tool. Cards and state have the same order.
+- **State.** The state of a call holds the most urgent decision with all that an answer needs, and
+  how many wait per area. The others come from `status` with view decisions. The model names a
+  decision by its number.
 - **Passed on.** The result of `answer` says that the answer reached the sender and that nothing is
   carried out yet.
 - **What counts.** A decision can be answered by its number or subject before the call has shown it.

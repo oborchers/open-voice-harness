@@ -5,9 +5,10 @@ import type { Scheduler, SessionId } from '@ovh/core/contracts';
 /** How long an approval waits for its card to show, so that a visible text is not read out. */
 const appearingMs = 1200;
 
-const approvalId = (value: unknown): string | undefined => {
-  const found = value as { id?: string; approval?: unknown } | null | undefined;
-  return found?.approval ? found.id : undefined;
+/** The number or ID under which the call got an approval. */
+const approvalRef = (value: unknown): string | undefined => {
+  const found = value as { id?: string; number?: number; approval?: unknown } | null | undefined;
+  return found?.approval ? String(found.number ?? found.id) : undefined;
 };
 
 /** Resolves once a screen reports the decision as open, or after a short while. */
@@ -32,8 +33,9 @@ export function deskPort(store: Store, sessionId: SessionId, scheduler: Schedule
   /** The card of an approval opens after the call asked for it, so its text is looked at anew. */
   async function looked(result: object): Promise<object> {
     const fields = result as Record<string, unknown>;
-    const field = ['first', 'next', 'decision'].find((name) => approvalId(fields[name]));
-    const id = approvalId(field ? fields[field] : fields);
+    const field = ['first', 'next', 'decision'].find((name) => approvalRef(fields[name]));
+    const ref = approvalRef(field ? fields[field] : fields);
+    const id = ref && desk.idOf(folder(), ref);
     if (!id || !(await appears(desk, folder(), id, scheduler))) return result;
     const seen = desk.read(folder(), id);
     return field ? { ...fields, [field]: seen } : seen;

@@ -9,6 +9,14 @@ const readAloud =
 const clip = (text: string | undefined, length: number): string | undefined =>
   text && text.length > length ? `${text.slice(0, length - 1)}…` : text;
 
+/** The number names a decision or sheet to the model; only one without a number goes by its ID. */
+const named = ({ id, number }: { id: string; number?: number }) => (number ? { number } : { id });
+
+const cut = (text: string | undefined, length: number): string | undefined =>
+  text && text.length > length
+    ? `${text.slice(0, length)}… (cut here; status with its number has all of it)`
+    : text;
+
 /** Fields without a value are left out, so the state stays small. */
 function given<T extends object>(value: T): Partial<T> {
   return Object.fromEntries(
@@ -24,32 +32,47 @@ function beforeYes({ approval }: Decision['content']) {
   return given({ action, account, recipients, attachments: files });
 }
 
-/** The line of a decision in the state and in lists. */
-export function decisionLineOf({ id, number, content, report, state }: Decision) {
+/** The line of a decision in a list. */
+export function decisionLineOf(decision: Decision) {
+  const { content, report, state } = decision;
   const { question, area, topic, deadline, recommendation } = content;
   return given({
-    number,
-    id,
+    ...named(decision),
     question: clip(question, 300),
     area,
     topic,
     deadline,
     recommendation: clip(recommendation, 300),
-    // Name all of this before you take a yes.
-    approval: beforeYes(content),
     // The sender answered what the user asked back.
     replied: state === 'open' && report ? true : undefined,
   });
 }
 
+/** The most urgent decision in the state of a call, with what an answer to it needs. */
+export function topOf(decision: Decision) {
+  const { content, report } = decision;
+  const { options, fields, details, context, refs } = content;
+  return given({
+    ...decisionLineOf(decision),
+    options: options?.map(({ id, label, detail }) => given({ id, label, detail })),
+    fields,
+    details,
+    context: cut(context, 1500),
+    // A doc_ among them holds what the question rests on.
+    refs,
+    reply_of_sender: cut(report, 600),
+    // Name all of this before you take a yes.
+    approval: beforeYes(content),
+  });
+}
+
 /** Everything that the user can ask about a decision and that an answer needs. */
 export function decisionOf(decision: Decision, visible: boolean) {
-  const { id, number, state, content, report, answer } = decision;
+  const { state, content, report, answer } = decision;
   const { question, area, topic, deadline, recommendation } = content;
   const { context, details, options, fields, approval, refs } = content;
   return given({
-    number,
-    id,
+    ...named(decision),
     state,
     question,
     area,
@@ -82,23 +105,28 @@ export function unshownOf({ content, answer }: Decision) {
       words: answer?.text,
     }),
     tell_the_caller:
-      'They had not seen this one. Say the question and the stored answer in a few words, so that they can correct it.',
+      'It was not on screen. Say the question and the stored answer in a few words, so that they can correct it.',
   };
 }
 
 /** An answer reaches the sender; nothing that it allows has happened yet. */
-export function sentOf({ number, id, state }: Decision, kind: 'question' | 'later' | undefined) {
-  const means = {
-    answer:
-      'The answer was passed on to the sender. Nothing is carried out yet: say that it is passed on, not that it is done.',
-    question: 'The question was passed on to the sender.',
-    later: 'It is put off. No answer was passed on.',
+export function sentOf(decision: Decision, kind: 'question' | 'later' | undefined) {
+  const sender = decision.content.sender ?? 'the sender';
+  const say = {
+    answer: `Passed on to ${sender}, who reports when it is done.`,
+    question: `Asked ${sender}. The reply comes back to this question.`,
+    later: 'Put off. Nothing was passed on.',
   };
-  return { number, id, state, means: means[kind ?? 'answer'] };
+  return {
+    ...named(decision),
+    state: decision.state,
+    say_in_their_language: say[kind ?? 'answer'],
+  };
 }
 
-export function sheetLineOf({ id, number, title, area, topic }: Document) {
-  return given({ number, id, title: clip(title, 200), area, topic });
+export function sheetLineOf(sheet: Document) {
+  const { title, area, topic } = sheet;
+  return given({ ...named(sheet), title: clip(title, 200), area, topic });
 }
 
 const pageLength = 16_000;

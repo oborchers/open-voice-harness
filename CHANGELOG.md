@@ -7,6 +7,7 @@
 - With the canvas preview on, a call knows what waits for you. Ask "what is up", hear the most urgent decision with a recommendation, say yes, and the next one comes. "Only private" stays with one area or topic.
 - The voice answers with an option, your own words, fields, a question back or "later", and marks a sheet as seen. It uses the existing `status` and `answer` tools.
 - A card that is open on a visible page counts as shown, and the voice says that your answer was passed on, not that the thing is done.
+- The voice holds the most urgent decision whole and counts the rest, and names decisions by their number.
 - You can name a decision by its number or subject before the voice has shown it. It then says the question and your answer back, so that you can correct it. An approval is shown or read first.
 - The screen of the call follows along: what the voice talks about comes as the card, and "only private" narrows the stack. Nothing moves while you write. Cards and list rows now name the number, such as "No. 6".
 - An approval whose text is open on a visible screen needs no reading aloud. Otherwise the voice reads it first. A sent answer cannot be taken back.

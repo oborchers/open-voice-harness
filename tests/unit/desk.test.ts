@@ -40,10 +40,10 @@ interface Reply {
   first?: Spoken;
   next?: Spoken | null;
   then?: Spoken[];
-  sent?: { state: string; means: string };
+  sent?: { state: string; say_in_their_language: string };
   not_sent?: string;
   decision?: Spoken;
-  decisions?: { open: number; next: Spoken[] };
+  decisions?: { open: number; next: Spoken; open_by_area: Record<string, number> };
   unshown?: { question: string; tell_the_caller: string };
   sheets?: Spoken[] | { open: number };
   waiting_elsewhere?: string[];
@@ -81,17 +81,57 @@ function call() {
   };
 }
 
-test('the state names what waits by urgency, each with its number', () => {
+test('the state holds the most urgent decision whole and counts the others', () => {
   const { put, brief } = call();
-  put({ key: 'later', question: 'Later one?' });
-  put({ key: 'due', question: 'Due one?', deadline: '2027-03-01T00:00:00.000Z' });
-  expect(brief().decisions).toMatchObject({
+  put({ key: 'later', question: 'Later one?', area: 'Private' });
+  const context = 'Power is included. '.repeat(100);
+  put({ key: 'due', question: 'Due one?', context, deadline: '2027-03-01T00:00:00.000Z' });
+  const { decisions } = brief();
+  expect(decisions).toMatchObject({
     open: 2,
-    next: [
-      { question: 'Due one?', number: 2 },
-      { question: 'Later one?', number: 1 },
-    ],
+    open_by_area: { Business: 1, Private: 1 },
+    next: {
+      number: 2,
+      question: 'Due one?',
+      options: [
+        { id: 'book', label: 'Book it' },
+        { id: 'skip', label: 'Skip it' },
+      ],
+      recommendation: choice.recommendation!,
+      deadline: '2027-03-01T00:00:00.000Z',
+    },
   });
+  expect((decisions!.next as { context?: string }).context).toContain('(cut here');
+  expect(JSON.stringify(brief())).not.toContain('Later one?');
+  expect(JSON.stringify(brief())).not.toContain('dec_');
+});
+
+test('the top decision names the sheet that it rests on', () => {
+  const { put, brief, documents } = call();
+  const { document } = documents.put(folder, { text: 'Figures', basis: true }, author);
+  put({ refs: [document.id] });
+  expect(brief().decisions!.next).toMatchObject({ refs: [document.id] });
+});
+
+test('a number from the state means the member that waits, not one put off before', () => {
+  const { put, brief, answer, decisions } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  const first = put({ key: 'one', series });
+  const second = put({ key: 'two', question: 'And the second?', series });
+  const parked = { revision: 1, kind: 'later' as const, request_id: 'app' };
+  decisions.answer(folder, first.id, parked, 'hand');
+  expect(brief().decisions!.next.question).toBe(second.content.question);
+  answer('1', { option_ids: ['skip'] });
+  expect(decisions.get(folder, second.id).state).toBe('answered');
+});
+
+test('a decision whose card was closed goes to the model under its ID', () => {
+  const { put, brief, answer, store } = call();
+  const { id, number } = put();
+  // The user closes the card: arranging answers nothing.
+  store.workspace.canvas.run(folder, user, { action: 'close', item: number! });
+  expect(brief().decisions!.next).toMatchObject({ id });
+  expect(answer(id, { option_ids: ['book'] }).sent).toMatchObject({ state: 'answered' });
 });
 
 test('with the preview off or nothing waiting the state says nothing', () => {
@@ -152,13 +192,13 @@ test('an answer in words alone is said back without options, and a long recap st
 
 test('a question that the sender answered comes back marked as replied', () => {
   const { put, read, answer, brief, decisions } = call();
-  const { id } = put();
+  const { id, number } = put();
   read(id);
   answer(id, { kind: 'question', text: 'Is power included?' });
   const { answer: entry, revision } = decisions.get(folder, id, author);
   const report = { kind: 'reply' as const, entry: entry!.seq, revision, text: 'Yes.' };
   decisions.report(folder, id, report, author);
-  expect(brief().decisions!.next[0]).toMatchObject({ id, replied: true });
+  expect(brief().decisions!.next).toMatchObject({ number, replied: true });
 });
 
 test('a question that changed since it was shown is not answered', () => {
@@ -224,11 +264,11 @@ test('a name narrows what comes until all lifts it', () => {
   });
   list('Business');
   list('Private');
-  const done = answer(list().first!.id!, { option_ids: ['book'] });
+  const done = answer(String(list().first!.number), { option_ids: ['book'] });
   expect(done).toMatchObject({
     open: 0,
     finished: 'Private',
-    due_elsewhere: [{ id: business.id }],
+    due_elsewhere: [{ number: business.number! }],
   });
   expect(list('all')).toMatchObject({ open: 1 });
 });
@@ -239,7 +279,10 @@ test('a shared number answers the one that was shown, not one put off before', (
   const first = put({ key: 'one', series });
   const second = put({ key: 'two', question: 'And the second?', series });
   list();
-  expect(answer('1', { kind: 'later' }).next).toMatchObject({ id: second.id, number: 1 });
+  expect(answer('1', { kind: 'later' }).next).toMatchObject({
+    question: 'And the second?',
+    number: 1,
+  });
   answer('1', { option_ids: ['skip'] });
   expect(decisions.get(folder, second.id).answer).toMatchObject({ option_ids: ['skip'] });
   expect(decisions.get(folder, first.id).state).toBe('open');
@@ -261,7 +304,7 @@ test('a scope holds also when its last one is gone, and covers the sheets', () =
   put({ area: 'Private', topic: 'House' });
   put({ key: 'work', area: 'Business' });
   documents.put(folder, { text: 'Work sheet', area: 'Business' }, author);
-  answer(list('Private').first!.id!, { option_ids: ['book'] });
+  answer(String(list('Private').first!.number), { option_ids: ['book'] });
   expect(list('Private')).toMatchObject({ only: 'Private', open: 0, sheets: [] });
   expect(brief().decisions).toMatchObject({ open: 0, only: 'Private' });
 });
@@ -309,7 +352,7 @@ test('the decisions of a series share a number, which names the one that waits',
   const second = put({ key: 'two', question: 'And the second?', series });
   read(first.id);
   answer(first.id, { option_ids: ['book'] });
-  expect(read('1')).toMatchObject({ id: second.id, number: 1 });
+  expect(read('1')).toMatchObject({ question: second.content.question, number: 1 });
 });
 
 test('a sheet is read by number and marked seen', () => {
@@ -357,16 +400,15 @@ test('a page that stops saying so shows nothing any more', () => {
 
 test('a card on a visible page counts as shown, also for an approval named from the state', () => {
   const { put, brief, desk, answer, decisions } = call();
-  const mail = put(approval);
-  expect(brief().decisions!.next[0]).toMatchObject({
-    approval: { action: 'send this mail', recipients: ['list@example.org'] },
+  const files = [{ name: 'plan.pdf', sha256: 'a'.repeat(64) }];
+  const mail = put({ ...approval, approval: { ...approval.approval!, attachments: files } });
+  expect(brief().decisions!.next).toMatchObject({
+    approval: {
+      action: 'send this mail',
+      recipients: ['list@example.org'],
+      attachments: ['plan.pdf'],
+    },
   });
-  const files = {
-    ...approval.approval!,
-    attachments: [{ name: 'plan.pdf', sha256: 'a'.repeat(64) }],
-  };
-  put({ ...approval, key: 'files', approval: files });
-  expect(brief().decisions!.next[1]).toMatchObject({ approval: { attachments: ['plan.pdf'] } });
   desk.shown(folder, mail.id, { revision: 1, visible: true });
   // No status call before: the card is what showed it.
   const reply = answer(mail.id, { option_ids: ['send'] });
@@ -424,14 +466,16 @@ test('an answer is passed on, not carried out, and the screen comes to the last 
   const { put, answer, presented } = call();
   const { id } = put();
   const reply = answer(id, { option_ids: ['book'] });
-  expect(reply.sent!.means).toContain('Nothing is carried out yet');
+  expect(reply.sent!.say_in_their_language).toBe(
+    'Passed on to planner, who reports when it is done.',
+  );
   expect(presented.at(-1)).toMatchObject({ ref: id });
   const asked = put({ key: 'two' });
-  expect(answer(asked.id, { kind: 'later' }).sent!.means).toContain('put off');
+  expect(answer(asked.id, { kind: 'later' }).sent!.say_in_their_language).toContain('Put off');
 });
 
 test('the state and the cards of the screen have the same order', () => {
-  const { put, brief, read, answer, decisions, now } = call();
+  const { put, brief, list, read, answer, decisions, now } = call();
   const series = { key: 'plan', edition: '1', title: 'Plan' };
   put({ key: 'a', question: 'a' });
   put({ key: 'b', question: 'b', series: { ...series, position: 2 } });
@@ -446,14 +490,16 @@ test('the state and the cards of the screen have the same order', () => {
     (id) => decisions.get(folder, id).content.question,
   );
   expect(screen).toEqual(['e', 'c', 'a', 'd', 'b']);
-  expect(brief().decisions!.next.map(({ question }) => question)).toEqual(screen);
+  expect(brief().decisions!.next.question).toBe(screen[0]);
+  const { first, then } = list();
+  expect([first!, ...(then ?? [])].map(({ question }) => question)).toEqual(screen);
 });
 
 test('long texts are cut in the state and paged in a sheet', () => {
   const { put, brief, documents, desk } = call();
   put({ question: `${'Long '.repeat(100)}?`, recommendation: 'Because '.repeat(100) });
-  const [line] = brief().decisions!.next;
-  expect(line!.question).toHaveLength(300);
+  const line = brief().decisions!.next;
+  expect(line.question).toHaveLength(300);
   const { document } = documents.put(folder, { text: 'x'.repeat(20_000) }, author);
   expect(desk.read(folder, document.id)).toMatchObject({ total: 20_000, nextOffset: 16_000 });
   expect(desk.read(folder, document.id, 16_000)).toMatchObject({ nextOffset: null });

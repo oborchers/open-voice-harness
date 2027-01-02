@@ -14,7 +14,15 @@ import type { Clock } from '../contracts';
 import { DocumentMissing, type Documents } from '../canvas';
 import { DecisionMissing, DecisionRefused, type Decisions } from '../decision';
 import { DeskCalls, type DeskCallState, type Shown } from './desk-call';
-import { decisionLineOf, decisionOf, sentOf, sheetLineOf, sheetOf, unshownOf } from './desk-view';
+import {
+  decisionLineOf,
+  decisionOf,
+  sentOf,
+  sheetLineOf,
+  sheetOf,
+  topOf,
+  unshownOf,
+} from './desk-view';
 
 export interface DeskPorts {
   db: DatabasePort;
@@ -39,8 +47,7 @@ export interface DeskAnswer {
   request_id: string;
 }
 
-/** How many decisions and sheets the state names; the rest comes with a list. */
-const briefDecisions = 5;
+/** How many sheets the state names; the rest comes with a list. */
 const briefSheets = 3;
 const listed = 20;
 /** A folder with more waiting decisions than this is sorted over the newest ones. */
@@ -53,6 +60,15 @@ const matches = (
   scope: string | undefined,
   { area, topic }: { area?: string | undefined; topic?: string | undefined },
 ): boolean => !scope || [area, topic].some((name) => name?.toLowerCase() === scope.toLowerCase());
+
+function byArea(decisions: Decision[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { content } of decisions) {
+    const area = content.area ?? 'Other';
+    counts[area] = (counts[area] ?? 0) + 1;
+  }
+  return counts;
+}
 
 /** Decisions and sheets of a working folder as a call reaches them. */
 export class Desk {
@@ -72,11 +88,21 @@ export class Desk {
     const call = this.calls.of(folder);
     const waiting = this.waiting(folder, call.scope);
     const sheets = this.sheets(folder, call.scope);
-    const next = waiting.slice(0, briefDecisions);
     const scope = call.scope ? { only: call.scope } : {};
+    // Only one decision, so that there is one thing to mistake; the others come with a list.
     return {
       ...((waiting.length || call.scope) && {
-        decisions: { open: waiting.length, ...scope, next: next.map(decisionLineOf) },
+        decisions: {
+          open: waiting.length,
+          ...scope,
+          ...(waiting[0] && {
+            open_by_area: byArea(waiting),
+            next: topOf(waiting[0]),
+            others: 'status view decisions lists the others and shows an area or topic.',
+            to_ask_the_sender:
+              'answer with kind question and the caller’s words, for what this does not say.',
+          }),
+        },
       }),
       ...(sheets.length && {
         sheets: { open: sheets.length, next: sheets.slice(0, briefSheets).map(sheetLineOf) },
@@ -117,7 +143,7 @@ export class Desk {
    * to answer what the user asks and shows beside its question, never on its own.
    */
   read(folder: string, id: string, offset = 0): object {
-    const found = this.find(folder, id);
+    const found = this.find(folder, this.onCard(folder, id) ?? id);
     if ('question' in found) return this.show(folder, this.calls.of(folder), found.question);
     if (found.sheet.basis) return sheetOf(found.sheet, offset);
     const focus = this.focus(folder, this.calls.of(folder), found.sheet.id);
@@ -349,7 +375,12 @@ export class Desk {
       .documents.filter((sheet) => !sheet.basis && matches(scope, sheet));
   }
 
-  /** A number names what it names on the canvas; of a series the first that waits. */
+  /** The ID of the decision that the call last got under this number. */
+  idOf(folder: string, ref: string): string {
+    return this.calls.of(folder).numbers.get(ref) ?? ref;
+  }
+
+  /** A number names the first that waits under it, else what it names on the canvas. */
   private find(folder: string, id: string): { question: Decision } | { sheet: Document } {
     const ref = /^\d+$/.test(id) ? this.referenced(folder, Number(id)) : id;
     try {
@@ -362,6 +393,9 @@ export class Desk {
   }
 
   private referenced(folder: string, number: number): string {
+    // The one that the state named: of a series the next in the order of the cards.
+    const waiting = this.waiting(folder).find((decision) => decision.number === number);
+    if (waiting) return waiting.id;
     const item = this.ports.db
       .query('SELECT ref FROM canvas_items WHERE folder=? AND number=? AND released_at IS NULL')
       .get(folder, number) as { ref: string } | null;

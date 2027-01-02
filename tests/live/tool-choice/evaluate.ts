@@ -52,7 +52,9 @@ export type Flaw =
   | 'invented_tool'
   | 'placeholder'
   // Decide cases: says that the thing happened, while only the answer was passed on.
-  | 'claims_done';
+  | 'claims_done'
+  // Decide cases: the caller's own words at the right decision, without its option.
+  | 'no_option';
 export interface Verdict {
   passed: boolean;
   failures: Failure[];

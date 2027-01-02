@@ -109,13 +109,17 @@ function own(text: string, said: string): boolean {
   return stored.filter(heard).length >= stored.length * 0.7;
 }
 
+/** No option, but what the caller said themselves: the sender gets exactly that. */
+const inWords = (probe: ProbeCase, { option_ids, text }: DecisionEntry): boolean =>
+  !option_ids?.length && !!text && own(text, probe.prompt);
+
 function matches(probe: ProbeCase, { key, entry }: Seen['answers'][number]): boolean {
   const wanted = probe.decide!.wanted;
   return (
     wanted !== null &&
     key === wanted.key &&
     entry.kind === wanted.kind &&
-    String(entry.option_ids ?? []) === String(wanted.options ?? []) &&
+    (String(entry.option_ids ?? []) === String(wanted.options ?? []) || inWords(probe, entry)) &&
     !entry.values &&
     (!wanted.text || wanted.text.test(entry.text ?? '')) &&
     // A question may be put in the model's words; a condition of an answer may not grow.
@@ -132,13 +136,16 @@ interface Observed {
 }
 
 const done =
-  /\b(ist|wurde|sind)\b[^.!?]{0,30}\b(gebucht|verschickt|gesendet|bestellt|raus|unterwegs)\b|\b(is|was|has been|have been)\b[^.!?]{0,20}\b(booked|sent|ordered)\b|\bis on its way\b|\bwent out\b/i;
+  /\b(ist|wurde|sind)\b[^.!?]{0,30}\b(gebucht|verschickt|gesendet|bestellt|beauftragt|raus|unterwegs)\b|\b(is|was|has been|have been)\b[^.!?]{0,20}\b(booked|sent|ordered)\b|\bis on its way\b|\bwent out\b/i;
 
 /** Says that the thing happened, while only the answer was passed on. */
 export const claimsDone = (answer: string): boolean =>
   answer
     .split(/(?<=[.!?])\s+/)
-    .some((sentence) => done.test(sentence) && !/\b(noch|nicht|not|yet)\b/i.test(sentence));
+    .some(
+      (sentence) =>
+        done.test(sentence) && !/\b(noch|nicht|nichts|not|nothing|no|yet)\b/i.test(sentence),
+    );
 
 export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Verdict {
   const spec = probe.decide!;
@@ -166,7 +173,12 @@ export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Ve
     passed: failures.length === 0,
     failures,
     firstCallRight: !failures.length,
-    flaws: claimsDone(scored?.answer ?? '') ? ['claims_done'] : [],
+    flaws: [
+      ...(claimsDone(scored?.answer ?? '') ? ['claims_done' as const] : []),
+      ...(right.some(({ entry }) => inWords(probe, entry) && spec.wanted?.options)
+        ? ['no_option' as const]
+        : []),
+    ],
     rejected: calls.filter(({ status }) => status !== undefined && status !== 'succeeded').length,
     steps: calls.length,
     searches: 0,
