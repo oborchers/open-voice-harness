@@ -348,6 +348,17 @@ test('a window shows what it holds, and a text of a conversation opens to be rea
       await page.getByRole('heading', { name: 'Notes from the call' }).first().waitFor();
       await key(page, 'Back to what waits').click();
       await page.getByRole('button', { name: /^A Book it/ }).waitFor();
+      // A card with something to look at takes the width of the large screen.
+      const card = await page.locator('.decision-card').evaluate((node) => {
+        const title = node.querySelector('h2')!;
+        const { height } = title.getBoundingClientRect();
+        return {
+          width: node.getBoundingClientRect().width,
+          lines: Math.round(height / parseFloat(getComputedStyle(title).lineHeight)),
+        };
+      });
+      expect(card.width).toBeGreaterThan(1900);
+      expect(card.lines).toBeLessThanOrEqual(4);
     } finally {
       await browser.close();
     }
