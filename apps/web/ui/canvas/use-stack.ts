@@ -3,7 +3,7 @@ import type { Decision } from '@ovh/core/contracts';
 import type { Ports } from '../hooks';
 import { useDocuments } from './documents';
 import { following, lists, undoable, walk } from './model';
-import { inScope, overview, placing, things, type Placed, type Scope } from './scope';
+import { gathered, inScope, overview, placing, things, type Placed, type Scope } from './scope';
 import { useDecisions, useSelectedDecision, type Answers } from './use-decisions';
 
 /** Deadlines and "Later" move on their own, so the view reads the time again now and then. */
@@ -56,9 +56,11 @@ interface View {
 }
 
 /** The parts that a card belongs to: its area, if it has one, and its topic. */
-function partsOf(place: Placed | undefined): Scope[] {
+function partsOf(place: Placed | undefined, together: boolean): Scope[] {
   if (!place) return [];
-  return place.area === undefined ? [place] : [{ area: place.area }, place];
+  if (place.area !== undefined) return [{ area: place.area }, place];
+  // "Other" means all that no area holds once the overview has it so.
+  return [together && !place.topic ? {} : place];
 }
 
 /**
@@ -120,7 +122,7 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
     });
   };
   const shown = decision ?? sheet;
-  const parts = partsOf(shown && placeOf(shown.id));
+  const parts = partsOf(shown && placeOf(shown.id), gathered(waiting.overview));
   return {
     ...waiting,
     order,

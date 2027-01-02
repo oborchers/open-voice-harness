@@ -1,4 +1,4 @@
-import type { Decision } from '@ovh/core/contracts';
+import type { Decision, DecisionDetail } from '@ovh/core/contracts';
 import type { Ref } from 'react';
 import type { Ports } from '../hooks';
 import { cn } from '../cn';
@@ -10,6 +10,7 @@ import {
   answerWords,
   overdue,
   questionParts,
+  questionSize,
   recommendedOption,
   referenced,
   senderName,
@@ -58,6 +59,13 @@ function Standing({ decision, now }: { decision: Decision; now: number }) {
   );
 }
 
+/** The longer a question is, the smaller it is set. */
+const sizes = {
+  short: 'text-lg md:text-2xl',
+  medium: 'text-lg md:text-xl',
+  long: 'text-base md:text-lg',
+};
+
 /** Who asks and what: the head of the card. */
 export function Head({
   decision,
@@ -78,7 +86,10 @@ export function Head({
         ref={heading}
         // A Tab stop, so the keyboard reaches the menu of the card.
         tabIndex={0}
-        className="rounded-md text-lg font-semibold break-words md:text-2xl"
+        className={cn(
+          'rounded-md font-semibold break-words',
+          sizes[questionSize(decision.content.question)],
+        )}
       >
         {lead}
       </h2>
@@ -90,16 +101,30 @@ export function Head({
 /** Up to this length a context alone stands under the question instead of beside it. */
 const short = 300;
 
+/** Up to three facts of this length stand there too. */
+const brief = 80;
+
 /** Whether the sender gave anything to look at beside the question. */
 export function hasBasis({ content, report }: Decision): boolean {
-  const { context = '', details, approval } = content;
-  const beside = report || details?.length || approval || referenced(content).length;
+  const { context = '', details = [], approval } = content;
+  const many =
+    details.length > 3 || details.some(({ label, value }) => label.length + value.length > brief);
+  const beside = report || many || approval || referenced(content).length;
   return !!beside || context.length > short;
+}
+
+function FactList({ details }: { details: readonly DecisionDetail[] }) {
+  if (!details.length) return null;
+  return (
+    <dl aria-label="Facts" className={cn(facts, 'text-base')}>
+      <Details details={details} />
+    </dl>
+  );
 }
 
 /** Why the sender asks and what they would do. */
 export function Reason({ decision, now }: { decision: Decision; now: number }) {
-  const { recommendation, context, options = [] } = decision.content;
+  const { recommendation, context, details = [], options = [] } = decision.content;
   const main = recommendedOption(decision.content);
   // A filled button already says which one is recommended.
   const marked = options.some(({ id }) => id === main);
@@ -111,7 +136,12 @@ export function Reason({ decision, now }: { decision: Decision; now: number }) {
           {recommendation}
         </p>
       )}
-      {context && !hasBasis(decision) && <Markdown text={context} />}
+      {!hasBasis(decision) && (
+        <>
+          <FactList details={details} />
+          {context && <Markdown text={context} />}
+        </>
+      )}
       <Standing decision={decision} now={now} />
     </>
   );
@@ -138,11 +168,7 @@ export function Basis({
           {senderName(decision)} wrote: {report}
         </p>
       )}
-      {details.length > 0 && (
-        <dl aria-label="Facts" className={cn(facts, 'text-base')}>
-          <Details details={details} />
-        </dl>
-      )}
+      <FactList details={details} />
       {context && <Markdown text={context} />}
       {approval && <Approval approval={approval} />}
       {/* Side by side; a part that needs more room than its share has a row of its own. */}

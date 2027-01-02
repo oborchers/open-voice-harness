@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A calmer canvas
+
+- With "Canvas preview" on and more than five topics, the overview lists the areas and "Other", and only the chosen one shows its topics, at most seven before "n more".
+- A long question is set smaller and gets more width.
+- A short context with up to three short facts stands under the question in a narrow card.
+- A fact that is an ISO date reads as your browser writes dates.
+
 ### Attach any file
 
 - You can attach every file, such as Word, Excel, PowerPoint, ZIP and HEIC, hand it to an agent and download it unchanged. By default no file type is refused. A `profile.attachments.mediaTypes` list of your own still applies.
