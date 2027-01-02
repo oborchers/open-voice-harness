@@ -1,31 +1,33 @@
 import { Button } from '../button';
 import { scopeName } from './scope';
-import { distances, partOf, type Distance, type Travel } from './travel';
+import { partOf, type Travel } from './travel';
 import type { Far } from './use-far';
 import type { Stack } from './use-stack';
 
-const names: Record<Distance, string> = {
-  card: 'Card',
-  bench: 'Workbench',
-  topic: 'Topic',
-  area: 'Area',
-  all: 'All',
-};
-
-/** The quiet switch at the top right between the distances. It keeps its place and its words. */
+/**
+ * The quiet switch at the top right between the three places. It keeps its place and its words.
+ * How far the overview looks is chosen in the sidebar.
+ */
 export function DistanceSwitch({ travel }: { travel: Travel }) {
+  const { at, open } = travel;
+  const far = at !== 'card' && at !== 'bench';
+  const places = [
+    { name: 'Overview', pressed: far, shut: !open.all, go: travel.overview },
+    { name: 'Card', pressed: at === 'card', shut: false, go: () => travel.to('card') },
+    { name: 'Workbench', pressed: at === 'bench', shut: !open.bench, go: () => travel.to('bench') },
+  ];
   return (
     <div role="group" aria-label="View" className="ml-auto flex gap-0.5 rounded-xl bg-soft p-0.5">
-      {distances.map((distance) => (
+      {places.map(({ name, pressed, shut, go }) => (
         <button
-          key={distance}
+          key={name}
           type="button"
-          aria-pressed={travel.at === distance}
-          disabled={!travel.open[distance] && travel.at !== distance}
-          onClick={() => travel.to(distance)}
+          aria-pressed={pressed}
+          disabled={shut && !pressed}
+          onClick={go}
           className="min-h-9 cursor-pointer rounded-[0.625rem] px-3 text-sm text-muted disabled:cursor-default disabled:opacity-50 aria-pressed:bg-raise aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-sm"
         >
-          {names[distance]}
+          {name}
         </button>
       ))}
     </div>

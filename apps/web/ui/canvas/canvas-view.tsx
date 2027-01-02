@@ -155,7 +155,7 @@ export function CanvasView(props: CanvasViewProps) {
               narrow ? null : (
                 <Field
                   {...{ ports, far, tiles }}
-                  look={(level, spot) => travelling.to(level, spot)}
+                  look={(area) => travelling.choose(area === undefined ? {} : { area })}
                   open={travelling.card}
                   swap={places.swap}
                 />

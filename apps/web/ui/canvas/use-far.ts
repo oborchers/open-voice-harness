@@ -1,3 +1,4 @@
+import { topicKey } from '@ovh/core/contracts';
 import { useLayoutEffect, useState } from 'react';
 import { close, type Camera } from './camera';
 import { areaKey, keep, layOut, type Focus, type Layout, type Rect, type Size } from './fields';
@@ -15,8 +16,13 @@ export type Look = Focus;
 
 const everything: Look = { level: 'all' };
 
+/** What tells two looks apart: an area or topic counts only where the look is about it. */
 const nameOf = ({ level, spot }: Look) =>
-  JSON.stringify([level, spot && level !== 'all' ? areaKey(spot.area) : '', spot?.topic]);
+  JSON.stringify([
+    level,
+    spot && level !== 'all' ? areaKey(spot.area) : '',
+    level === 'topic' ? topicKey(spot?.topic ?? '') : '',
+  ]);
 
 /** What a look can show: older texts only with their topic alone. */
 export const showable = (tiles: readonly Tile[], { level }: Look): Tile[] =>
@@ -90,7 +96,7 @@ function useMeasured(
 ) {
   useLayoutEffect(() => {
     const field = element?.querySelector<HTMLElement>('.field');
-    if (!watched || !field || layout.passes > 2) return;
+    if (!watched || !field || layout.passes > 1) return;
     const drawn = measureWindows(field, layout);
     if (!drawn.size) return;
     const things = tiles

@@ -71,7 +71,11 @@ const files = [
   file('upl_other', 'list.csv', 'text/csv'),
 ];
 
+/** Older than the newest three of its topic, so nothing loads it before the topic is looked at. */
+const older = ['art_a', 'art_b'].map((id) => artifact(id, {}));
+
 const texts = [
+  ...older,
   artifact('art_note', {}),
   artifact('art_photo', {
     file: { id: 'upl_photo', name: 'photo.png', mediaType: 'image/png', size: 4 },
@@ -147,7 +151,7 @@ async function click(control: HTMLElement) {
 }
 const all = () =>
   [...document.querySelectorAll<HTMLElement>('[aria-label="View"] button')].find(
-    (one) => one.textContent === 'All',
+    (one) => one.textContent === 'Overview',
   )!;
 const far = () => document.querySelector<HTMLElement>('[aria-label="Fields"]')!;
 
@@ -158,7 +162,8 @@ test('each window shows what its thing holds, and nothing loads before the first
   await settle();
   const shown = (selector: string) => far().querySelectorAll(selector).length;
   expect(shown('[data-window="question"]')).toBe(4);
-  expect(shown('[data-window="text"]')).toBe(2);
+  // The newest three texts of the topic; the oldest shows with the topic alone.
+  expect(shown('[data-window="text"]')).toBe(3);
   expect(shown('img.win-picture')).toBe(2);
   expect(shown('.win-frame iframe[sandbox=""]')).toBe(1);
   expect(shown('.win-video video')).toBe(1);

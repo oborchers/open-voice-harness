@@ -65,12 +65,17 @@ async function open(url: string, engine: typeof chromium, screen: Screen = {}) {
   await page.addInitScript(countLoads);
   await page.goto('/');
   await page.waitForURL('**/canvas');
-  await distance(page, 'All').and(page.locator(':enabled')).waitFor();
+  await distance(page, 'Overview').and(page.locator(':enabled')).waitFor();
   return { browser, page };
 }
 
 const distance = (page: Page, name: string) =>
   page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
+/** A line of the sidebar, which says how far the overview looks. */
+const line = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: 'Overview' })
+    .getByRole('button', { name: new RegExp(`^${name} ?\\d*$`) });
 const key = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const tiles = (page: Page) => page.getByRole('region', { name: 'Fields' }).locator('[data-tile]');
 
@@ -149,8 +154,11 @@ const longestFrame = (page: Page, name: string) =>
   page.evaluate(
     (label) =>
       new Promise<number>((resolve) => {
-        const buttons = document.querySelectorAll('[role="group"][aria-label="View"] button');
-        const target = [...buttons].find((one) => one.textContent === label) as HTMLElement;
+        const buttons = document.querySelectorAll(
+          '[role="group"][aria-label="View"] button, nav[aria-label="Overview"] button',
+        );
+        const named = (one: Element) => one.querySelector('span')?.textContent ?? one.textContent;
+        const target = [...buttons].find((one) => named(one) === label) as HTMLElement;
         let longest = 0;
         let last = 0;
         let end = 0;
@@ -172,20 +180,20 @@ for (const engine of [chromium, webkit])
     await withCanvas(askMany, async (url) => {
       const { browser, page } = await open(url, engine);
       try {
-        await ride(page, 'All');
+        await ride(page, 'Overview');
         await assertReadable(page, 40);
         const before = await drawn(page);
 
         // Turned back before it arrived, the ride stays in one piece and ends where it was asked
         // to end. The most urgent question, number 1, is the card.
         await distance(page, 'Card').click();
-        await distance(page, 'All').click();
+        await distance(page, 'Overview').click();
         const half = await apart(page, 1);
         expect(half.running).toBeGreaterThan(0);
         expect(half.centre).toBeLessThan(3);
         expect(half.width).toBeLessThan(3);
-        await distance(page, 'Topic').click();
-        await distance(page, 'All').click();
+        await line(page, 'Private').click();
+        await line(page, 'Everything').click();
         await still(page);
         for (const [at, one] of (await drawn(page)).entries())
           expect(Math.abs(one.x - before[at]!.x) + Math.abs(one.y - before[at]!.y)).toBeLessThan(
@@ -193,7 +201,7 @@ for (const engine of [chromium, webkit])
           );
 
         const frames: number[] = [];
-        for (const name of ['Card', 'All', 'Area', 'Card', 'Topic', 'All']) {
+        for (const name of ['Card', 'Overview', 'Private', 'Card', 'Overview', 'Everything']) {
           frames.push(await longestFrame(page, name));
           await still(page);
         }
@@ -216,7 +224,7 @@ for (const engine of [chromium, webkit])
           await page.frameLocator(`iframe[title="${title}"]`).locator('h1').waitFor();
         await page.getByLabel('Your words').fill('Take B');
         // Twenty changes of the distance, each one a ride, most of them turned back half way.
-        const round = ['Workbench', 'Topic', 'All', 'Card', 'All'];
+        const round = ['Workbench', 'Overview', 'Card', 'Overview', 'Card'];
         for (const name of [...round, ...round, ...round, ...round])
           await distance(page, name).click();
         await still(page);
@@ -261,7 +269,7 @@ for (const engine of [chromium, webkit])
       const { browser, page } = await open(url, engine);
       try {
         // Numbers 2 and 6 share a topic.
-        await ride(page, 'All');
+        await ride(page, 'Overview');
         const before = await places(url);
         const from = (await tileOf(page, 2).boundingBox())!;
         const to = (await tileOf(page, 6).boundingBox())!;
@@ -273,7 +281,7 @@ for (const engine of [chromium, webkit])
         await until(async () => same((await places(url)).get(2), before.get(6)));
         expect((await places(url)).get(6)).toEqual(before.get(2));
         // The click that ends a drag opens no card.
-        expect(await distance(page, 'All').getAttribute('aria-pressed')).toBe('true');
+        expect(await distance(page, 'Overview').getAttribute('aria-pressed')).toBe('true');
 
         await page.keyboard.press('ControlOrMeta+z');
         await until(async () => same([...(await places(url))], [...before]));
@@ -287,7 +295,7 @@ test('one area is walked through from afar and everything else stays where it la
   await withCanvas(askWeek, async (url) => {
     const { browser, page } = await open(url, chromium);
     try {
-      await ride(page, 'All');
+      await ride(page, 'Overview');
       await assertReadable(page, 18);
       const before = await drawn(page);
       await page.getByRole('button', { name: /^Family · / }).click();
@@ -305,7 +313,7 @@ test('one area is walked through from afar and everything else stays where it la
       await page.getByText('Family is done.').waitFor();
       expect(await answersRead(url)).toHaveLength(5);
 
-      await ride(page, 'All');
+      await ride(page, 'Overview');
       const after = await drawn(page);
       expect(after).toHaveLength(13);
       for (const one of after) {
@@ -324,7 +332,7 @@ test('a window shows what it holds, and a text of a conversation opens to be rea
   await withCanvas(askRich, async (url) => {
     const { browser, page } = await open(url, chromium, { width: 2560, height: 1067 });
     try {
-      await ride(page, 'All');
+      await ride(page, 'Overview');
       for (const kind of kinds)
         await page.getByRole('region', { name: 'Fields' }).locator(kind).first().waitFor();
       await page.getByRole('button', { name: /Notes from the call/ }).click();
@@ -355,12 +363,19 @@ test.skipIf(!screenshots)(
             for (const scheme of ['light', 'dark'] as const) {
               const { browser, page } = await open(url, engine, { width, height, scheme });
               const name = `${what}-${engine.name()}-${scheme}-${width}`;
-              for (const level of ['Card', 'Workbench', 'Topic', 'Area', 'All']) {
-                await ride(page, level);
-                await page.screenshot({
-                  path: join(screenshots!, `${name}-${level.toLowerCase()}.png`),
-                });
-              }
+              const shot = async (level: string) => {
+                await still(page);
+                await page.screenshot({ path: join(screenshots!, `${name}-${level}.png`) });
+              };
+              await shot('card');
+              await distance(page, 'Workbench').click();
+              await shot('workbench');
+              await distance(page, 'Overview').click();
+              await shot('all');
+              await line(page, 'Business').click();
+              await shot('area');
+              await line(page, 'Trade fair').click();
+              await shot('topic');
               await browser.close();
             }
       });

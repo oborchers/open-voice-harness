@@ -15,22 +15,28 @@ export interface Drawn {
  * its way there. A window whose content has not arrived is left out, as is one that is not drawn.
  */
 export function measureWindows(field: HTMLElement, { windows, zoom }: Layout): Map<string, Drawn> {
-  const found = new Map<string, Drawn>();
   field.dataset['measuring'] = '';
-  for (const window of field.querySelectorAll<HTMLElement>('[data-window]:not([data-gone])')) {
-    const content = window.querySelector<HTMLElement>('.win-content')!;
-    const id = window.querySelector<HTMLElement>('[data-tile]')!.dataset['tile']!;
-    const rect = windows.get(id);
-    if (!rect) continue;
-    const held = content.style.width;
-    content.style.width = `${(rect.w - 2) / zoom}px`;
+  // All widths are set before the first height is read, so that the page is laid out only once.
+  const laid = [...field.querySelectorAll<HTMLElement>('[data-window]:not([data-gone])')].flatMap(
+    (window) => {
+      const content = window.querySelector<HTMLElement>('.win-content')!;
+      const id = window.querySelector<HTMLElement>('[data-tile]')!.dataset['tile']!;
+      const rect = windows.get(id);
+      if (!rect) return [];
+      const held = content.style.width;
+      content.style.width = `${(rect.w - 2) / zoom}px`;
+      return [{ id, content, held }];
+    },
+  );
+  const found = new Map<string, Drawn>();
+  for (const { id, content } of laid) {
     const shown = content.querySelector('.win-shown');
     const words = content.offsetHeight;
-    content.style.width = held;
     if (!words || (shown && !shown.firstElementChild)) continue;
     // The border of the window is not part of its content.
     found.set(id, { words: words + 2, pictured: !!shown && !content.querySelector('.win-text') });
   }
+  for (const { content, held } of laid) content.style.width = held;
   delete field.dataset['measuring'];
   return found;
 }

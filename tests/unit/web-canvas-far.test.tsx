@@ -86,6 +86,11 @@ async function click(name: string | HTMLElement) {
 const view = () => document.querySelector('[role="group"][aria-label="View"]')!;
 const distance = (name: string) =>
   [...view().querySelectorAll('button')].find((one) => one.textContent === name)!;
+/** A line of the sidebar, which says how far the overview looks. */
+const sidebar = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('nav[aria-label="Overview"] button')].find(
+    (one) => one.querySelector('span')?.textContent === name,
+  )!;
 const far = () => document.querySelector<HTMLElement>('[aria-label="Fields"]')!;
 const cardLayer = () => document.querySelector<HTMLElement>('[data-stage] > .ride')!;
 const tile = (n: number) => far().querySelector<HTMLElement>(`[data-tile="${decisionId(n)}"]`)!;
@@ -152,13 +157,14 @@ const width = (n: number) => Number.parseFloat(windowOf(tile(n)).style.width);
 
 test('each look gives what it is about more room and puts the rest beside the stage', async () => {
   await render();
-  await click(distance('All'));
+  await click(distance('Overview'));
   const all = width(2);
   expect(far().querySelectorAll('[data-gone]')).toHaveLength(0);
-  await click(distance('Area'));
+  await click(sidebar('Business'));
   expect(width(1)).toBeGreaterThan(all);
   expect(far().querySelectorAll('[data-gone]')).toHaveLength(3);
-  await click(distance('Topic'));
+  await click(sidebar('Fair'));
+  expect(far().dataset['field']).toBe('topic');
   expect(windowOf(tile(2)).dataset['gone']).toBeDefined();
   await click(distance('Card'));
   expect(far().inert).toBe(true);
@@ -166,7 +172,7 @@ test('each look gives what it is about more room and puts the rest beside the st
 
 test('a window dragged onto another of its topic trades with it, by one command', async () => {
   const value = await render();
-  await click(distance('All'));
+  await click(distance('Overview'));
   const before = places();
   await drag(2, 3);
   expect(value.commands).toMatchObject([{ action: 'swap', items: [2, 3] }]);
@@ -183,7 +189,7 @@ test('a lost answer to a swap is asked for once more', async () => {
     asked.push(`${command.action} ${command.request_id}`);
     return Promise.reject(new Error('offline'));
   };
-  await click(distance('All'));
+  await click(distance('Overview'));
   await drag(3, 2);
   expect(asked).toHaveLength(2);
   expect(asked[0]).toStartWith('swap ');
@@ -192,7 +198,7 @@ test('a lost answer to a swap is asked for once more', async () => {
 
 test('Escape puts a dragged window back, and nothing is sent', async () => {
   const value = await render();
-  await click(distance('All'));
+  await click(distance('Overview'));
   const before = places();
   await drag(2, 3, false);
   expect(places()).not.toEqual(before);
@@ -218,9 +224,14 @@ test('two fingers ride one distance, closer to what they are on', async () => {
   expect(pressed()).toBe('Card');
   await send(stage, gesture('gestureend', 1.05));
   expect(pressed()).toBe('Card');
-  for (const expected of ['Workbench', 'Topic', 'Area', 'All']) {
+  for (const [place, level] of [
+    ['Workbench', 'card'],
+    ['Overview', 'topic'],
+    ['Overview', 'area'],
+    ['Overview', 'all'],
+  ]) {
     await send(stage, wheel(60));
-    expect(pressed()).toBe(expected);
+    expect([pressed(), at()]).toEqual([place!, level!]);
     await rested();
   }
   // A scroll without Ctrl is a scroll, and the same gesture counts once.
@@ -241,12 +252,12 @@ test('from afar no card shows anything, and a ride loads none anew', async () =>
   const heading = document.querySelector('h2[tabindex]');
   expect(value.log.filter((line) => line.startsWith('shown')).at(-1)).toEndWith('true');
 
-  await click(distance('All'));
+  await click(distance('Overview'));
   expect(far().dataset['field']).toBe('all');
   expect([far().inert, cardLayer().inert]).toEqual([false, true]);
   expect(value.log.filter((line) => line.startsWith('shown')).at(-1)).toEndWith('false');
   for (let n = 0; n < 20; n++) {
-    await click(distance(n % 2 ? 'All' : 'Card'));
+    await click(distance(n % 2 ? 'Overview' : 'Card'));
   }
   // The card is the same element all the way.
   expect(document.querySelector('h2[tabindex]')).toBe(heading);
@@ -254,7 +265,7 @@ test('from afar no card shows anything, and a ride loads none anew', async () =>
 
 test('a window names its topic, and what to choose is said and not offered', async () => {
   await render();
-  await click(distance('All'));
+  await click(distance('Overview'));
   const shown = windowOf(tile(2)).textContent;
   // One sender alone is not named on every window.
   expect(shown).toContain('Roof');
@@ -274,9 +285,9 @@ test('the recommended choice is named, and drawn windows are made as tall as the
   });
   try {
     await render([decision(1, { recommended: 'B', topic: 'Fair' })]);
-    await click(distance('All'));
+    await click(distance('Overview'));
     const shown = windowOf(tile(1));
-    expect(shown.textContent).toContain('Recommended B Second');
+    expect(shown.textContent).toContain('Recommended: B Second');
     // The words and the border, drawn 1.8 times as large as there is room for it.
     expect(shown.style.height).toBe('378px');
   } finally {
@@ -295,7 +306,7 @@ test('one area is walked through from afar, and all else stays where it was', as
       answer,
     });
   };
-  await click(distance('All'));
+  await click(distance('Overview'));
   const before = places()[decisionId(1)]!;
   await click(button('Private · 3'));
   expect(far().dataset['field']).toBe('area');
@@ -307,7 +318,7 @@ test('one area is walked through from afar, and all else stays where it was', as
   }
   expect(text()).toContain('Private is done.');
 
-  await click(distance('All'));
+  await click(distance('Overview'));
   expect(places()).toEqual({ [decisionId(1)]: before });
   // The empty area keeps its place and says that it is done.
   await click(button('Private'));
@@ -316,26 +327,46 @@ test('one area is walked through from afar, and all else stays where it was', as
   await click(button('Everything'));
   await click('Work through everything, 1');
   await click('AFirst');
-  await click(distance('All'));
+  await click(distance('Overview'));
   expect(text()).toContain('Nothing is waiting for you.');
 });
 
 test('a press on a tile opens its card', async () => {
   await render();
-  await click(distance('All'));
+  await click(distance('Overview'));
   await click(tile(4));
   expect(far().dataset['field']).toBeUndefined();
   expect(title()).toBe('Question 4?');
-  // The switch leads back to the topic of this card.
-  await click(distance('Topic'));
-  expect(far().dataset['field']).toBe('topic');
+  // The switch leads back to what the sidebar has chosen, here everything.
+  await click(distance('Overview'));
+  expect(far().dataset['field']).toBe('all');
+});
+
+test('the overview shows what the sidebar has chosen, and everything once that is done', async () => {
+  const value = await render();
+  value.take = (id, answer) => {
+    value.decisions = value.decisions.filter((one) => one.id !== id);
+    return Promise.resolve({
+      accepted: true,
+      decision: { ...decision(1), id: id as Decision['id'], state: 'done' },
+      answer,
+    });
+  };
+  await click(sidebar('Business'));
+  await click(distance('Overview'));
+  expect(far().dataset['field']).toBe('area');
+  await click(distance('Card'));
+  await click('AFirst');
+  expect(text()).toContain('Business is done.');
+  await click(distance('Overview'));
+  expect(far().dataset['field']).toBe('all');
 });
 
 test('a line of the overview rides along from afar and stays on the card close up', async () => {
   await render();
   await click('Private');
   expect(far().dataset['field']).toBeUndefined();
-  await click(distance('All'));
+  await click(distance('Overview'));
   await click('Business');
   expect(far().dataset['field']).toBe('area');
   expect(button('Work through Business, 1')).toBeDefined();
@@ -345,7 +376,7 @@ test('Cmd Z takes back the last arrangement, only from afar and not in a field',
   const value = await render();
   await press('z');
   expect(value.commands).toEqual([]);
-  await click(distance('All'));
+  await click(distance('Overview'));
   await press('z');
   expect(value.commands).toMatchObject([{ action: 'undo', by: 'user' }]);
   const input = document.body.appendChild(document.createElement('textarea'));
@@ -356,7 +387,7 @@ test('Cmd Z takes back the last arrangement, only from afar and not in a field',
 
 test('what arrives while the user looks from afar moves no tile', async () => {
   const value = await render();
-  await click(distance('All'));
+  await click(distance('Overview'));
   const before = places();
   value.decisions = [...value.decisions, decision(5, { area: 'Private', topic: 'School' })];
   value.canvasItems = [...value.canvasItems, item(5, 0)];
@@ -371,6 +402,6 @@ test('what arrives while the user looks from afar moves no tile', async () => {
   // It counts at once and gets its window with the next ride.
   expect(button('Private · 4')).toBeDefined();
   await click(distance('Card'));
-  await click(distance('All'));
+  await click(distance('Overview'));
   expect(Object.keys(places())).toHaveLength(5);
 });

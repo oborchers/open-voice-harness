@@ -2,15 +2,15 @@ import { aside, areaKey, laneKey, type Layout, type Rect } from './fields';
 import type { Ports } from '../hooks';
 import { Ride } from './ride';
 import type { Tile } from './tiles';
-import { showable, type Far, type Spot } from './use-far';
+import { showable, type Far } from './use-far';
 import { WindowView } from './window-view';
 
 export interface FieldProps {
   ports: Ports;
   far: Far;
   tiles: Tile[];
-  /** Rides to the area of a heading. */
-  look: (level: 'area', spot: Spot) => void;
+  /** Chooses the area of a heading, as its line in the sidebar does. */
+  look: (area: string | undefined) => void;
   open: (id: string) => void;
   /** Lets two things of one topic trade their places. */
   swap: (tile: Tile, there: Tile) => void;
@@ -90,7 +90,7 @@ function Headings(props: FieldProps) {
           type="button"
           className="field-head"
           style={{ left, top, maxWidth: width }}
-          onClick={() => props.look('area', { area: area.name })}
+          onClick={() => props.look(area.name)}
         >
           {heading(name, waiting(inside))}
         </button>

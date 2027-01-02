@@ -110,13 +110,13 @@ test('the things of a topic lie together, in the order of their places', () => {
   expect(down).toEqual(['first', 'late', 'free', 'alone']);
 });
 
-test('once the words of a window are measured, they are not stretched', () => {
+test('once the words of a window are measured, it is not stretched', () => {
   expect(measured(200, 0)(360)).toEqual({ want: 200, max: 200 });
   expect(measured(900, 0)(360)).toEqual({ want: 640, max: 640 });
   const one = measured(200, 1)(360);
   const two = measured(200, 2)(360);
   expect(one.want).toBeGreaterThan(two.want);
-  expect(one.max).toBeGreaterThan(two.max);
+  expect(one.max).toBe(one.want);
 });
 
 test('while a layout is looked at it stays as it is, and the next ride makes room', () => {

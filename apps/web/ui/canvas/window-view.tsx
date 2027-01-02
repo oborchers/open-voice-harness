@@ -95,7 +95,7 @@ function Choices({ options }: { options: NonNullable<Tile['options']> }) {
   if (found)
     return (
       <p className="win-pick">
-        Recommended <strong>{found.label}</strong>
+        Recommended: <strong>{found.label}</strong>
       </p>
     );
   return <p className="win-choices">{options.map(({ label: name }) => name).join(' · ')}</p>;

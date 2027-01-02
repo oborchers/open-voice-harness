@@ -71,13 +71,12 @@ export const tallness =
     return { want, max: Math.min(words * 1.1, 520) };
   };
 
-/** The same once the words are drawn and their height is known. Words are never stretched. */
+/** The same once the words are drawn and their height is known. A window is never stretched. */
 export const measured =
   (words: number, shown: number) =>
   (width: number): Tall => {
     const inner = width - 26;
-    if (shown === 1) return { want: words + inner * 0.5, max: words + inner * 1.2 };
-    if (shown) return { want: words + inner * 0.4, max: words + inner * 0.6 };
-    const want = Math.min(words, 640);
+    let want = Math.min(words, 640);
+    if (shown) want = words + inner * (shown === 1 ? 0.7 : 0.45);
     return { want, max: want };
   };

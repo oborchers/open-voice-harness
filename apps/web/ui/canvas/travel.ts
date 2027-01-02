@@ -9,7 +9,7 @@ import type { Stack } from './use-stack';
 /** Where the user looks from: the card, its parts on the workbench, or from afar. */
 export type Distance = 'card' | 'bench' | Level;
 
-export const distances: Distance[] = ['card', 'bench', 'topic', 'area', 'all'];
+const distances: Distance[] = ['card', 'bench', 'topic', 'area', 'all'];
 
 /** The part of the stack that a look is about, among so many areas. */
 export function partOf({ level, spot }: Look, areas: number): Scope | undefined {
@@ -51,6 +51,12 @@ export function travel({ stack, far, bench, shown, there }: Travelling) {
     area: !!here && (here.area !== undefined || far.areas > 1),
     all: far.areas > 0,
   };
+  /** From close up to what the sidebar has chosen; of a part that is done, to everything. */
+  const overview = () => {
+    const part = stack.scope;
+    stack.list(false);
+    far.ride(lookOf(part && stack.countIn(part) ? part : undefined));
+  };
   const to = (distance: Distance, spot: Spot | undefined = here) => {
     if (distance === 'card' || distance === 'bench') {
       if (id) bench.show(id, distance === 'bench');
@@ -80,7 +86,7 @@ export function travel({ stack, far, bench, shown, there }: Travelling) {
     stack.open(chosen);
     far.ride(undefined);
   };
-  return { at, open, to, step, choose, work, card };
+  return { at, open, to, step, overview, choose, work, card };
 }
 export type Travel = ReturnType<typeof travel>;
 
