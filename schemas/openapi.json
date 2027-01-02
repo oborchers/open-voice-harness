@@ -26636,8 +26636,7 @@
           }
         },
         "required": [
-          "file_id",
-          "conversation_id"
+          "file_id"
         ]
       },
       "UploadedFile": {

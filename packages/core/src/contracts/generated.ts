@@ -7116,7 +7116,7 @@ export interface FileUploadTicket {
   /**
    * Conversation that gets the file.
    */
-  conversation_id: ConversationId;
+  conversation_id?: ConversationId;
   upload_url?: string;
   expires_at?: string;
 }

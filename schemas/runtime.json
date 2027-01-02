@@ -10543,7 +10543,7 @@
         "upload_url": { "type": "string" },
         "expires_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["file_id", "conversation_id"]
+      "required": ["file_id"]
     },
     "UploadedFile": {
       "type": "object",
