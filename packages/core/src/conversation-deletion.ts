@@ -94,5 +94,13 @@ export class ConversationDeletion {
     `,
       )
       .run(id, id);
+    // A text or file sent without a conversation must not land in another one on a retry.
+    this.db
+      .query(
+        `UPDATE idempotency SET fingerprint='', result=''
+      WHERE scope GLOB 'artifact-create:*' AND result IN (SELECT json_quote(id) FROM records WHERE session_id=?)
+      OR scope GLOB 'file-destination:*' AND result=json_quote(?)`,
+      )
+      .run(id, conversationId(id));
   }
 }

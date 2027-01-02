@@ -10,7 +10,12 @@ import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
 import { reportTimeline, interruptedOutput, eventData } from './report-data';
 import { ReportChecks } from './report-checks';
-import { reportFailures, reportToolFailures, reportToolInformation } from './report-failures';
+import {
+  reportFailures,
+  reportRejectedInput,
+  reportToolFailures,
+  reportToolInformation,
+} from './report-failures';
 
 const probe = (event: Event) =>
   event.type === 'mcp.observation' && eventData(event)['origin'] === 'probe';
@@ -49,7 +54,11 @@ export function sessionReport(
     call: reportCall(events, asOf),
     tail,
     findings: checks.findings,
-    information: [...interruptions.information, ...reportToolInformation(events)],
+    information: [
+      ...interruptions.information,
+      ...reportToolInformation(events),
+      ...reportRejectedInput(events),
+    ],
     context: reportContext(events),
     toolFailures: reportToolFailures(events),
     transportRenewals: events

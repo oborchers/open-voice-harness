@@ -256,7 +256,7 @@ export const messageTools = [
   {
     name: 'file_upload',
     description:
-      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. Uploading shows nothing to the user. For the basis of a decision or sheet send basis instead of conversation_id.',
+      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. The answer names the conversation_id that gets it. Uploading shows nothing to the user. For the basis of a decision or sheet send basis instead of conversation_id.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -265,7 +265,7 @@ export const messageTools = [
           type: 'string',
           pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
           description:
-            'Conversation that gets the file, as named in the request. Omit it only with basis.',
+            'Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one, and always with basis.',
         },
         basis: {
           type: 'boolean',
@@ -328,7 +328,7 @@ export const messageTools = [
   {
     name: 'artifact_create',
     description:
-      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. Audio and video get a player that never starts by itself and waits during a call; nobody listens to the file for the model, so put what matters into text. HTML must work on its own: it loads no other file and nothing from the internet. A fenced block with the language ovh-steps draws the first such block of a text as a diagram that the user taps through step by step: 2 to 8 "nodes" (lower-case ID: name), 1 to 12 "steps" (title, optional text, up to 4 "flows" as from>to or from>to: name, optional "focus" and "off" lists of node IDs). Example block content: {"nodes":{"you":"You","voice":"OVH voice","mailbox":"Mailbox","session":"Session"},"steps":[{"title":"You say the task","flows":["you>voice: task"]},{"title":"It waits in the mailbox","text":"Until a session takes it.","flows":["voice>mailbox"]},{"title":"A session takes it","flows":["mailbox>session: oldest task"]}]}',
+      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Name the conversation ID from the request, if it has one. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. Audio and video get a player that never starts by itself and waits during a call; nobody listens to the file for the model, so put what matters into text. HTML must work on its own: it loads no other file and nothing from the internet. A fenced block with the language ovh-steps draws the first such block of a text as a diagram that the user taps through step by step: 2 to 8 "nodes" (lower-case ID: name), 1 to 12 "steps" (title, optional text, up to 4 "flows" as from>to or from>to: name, optional "focus" and "off" lists of node IDs). Example block content: {"nodes":{"you":"You","voice":"OVH voice","mailbox":"Mailbox","session":"Session"},"steps":[{"title":"You say the task","flows":["you>voice: task"]},{"title":"It waits in the mailbox","text":"Until a session takes it.","flows":["voice>mailbox"]},{"title":"A session takes it","flows":["mailbox>session: oldest task"]}]}',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -343,7 +343,8 @@ export const messageTools = [
         conversation_id: {
           type: 'string',
           pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
-          description: 'Conversation to show it in, as named in the request.',
+          description:
+            'Conversation to show it in, as named in the request. Omit it to use the conversation of your open tasks, else the selected one.',
         },
         title: {
           type: 'string',
@@ -375,7 +376,7 @@ export const messageTools = [
           description: 'Unique value of this text. Repeat it only to retry. Omit without retries.',
         },
       },
-      required: ['conversation_id', 'title'],
+      required: ['title'],
     },
   },
   {

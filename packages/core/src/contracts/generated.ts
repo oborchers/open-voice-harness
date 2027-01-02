@@ -6817,9 +6817,9 @@ export interface ArtifactCreate {
    */
   topic?: Topic;
   /**
-   * Conversation to show it in, as named in the request.
+   * Conversation to show it in, as named in the request. Omit it to use the conversation of your open tasks, else the selected one.
    */
-  conversation_id: ConversationId;
+  conversation_id?: ConversationId;
   /**
    * Short heading of the text.
    */
@@ -7077,7 +7077,7 @@ export interface AttachmentUpload {
  */
 export interface FileUpload {
   /**
-   * Conversation that gets the file, as named in the request. Omit it only with basis.
+   * Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one, and always with basis.
    */
   conversation_id?: ConversationId;
   /**
@@ -7117,6 +7117,10 @@ export interface FileUpload {
  */
 export interface FileUploadTicket {
   file_id: AttachmentId;
+  /**
+   * Conversation that gets the file.
+   */
+  conversation_id?: ConversationId;
   upload_url?: string;
   expires_at?: string;
 }

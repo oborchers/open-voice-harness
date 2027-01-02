@@ -7,7 +7,7 @@ import {
   parseDecisionReport,
   type Author,
 } from '@ovh/core';
-import { InputError } from '@ovh/core/contracts';
+import { InputError, InvalidInput } from '@ovh/core/contracts';
 import { readEntries, type DecisionDesk } from './decision-api';
 import { reply } from './mcp-artifacts';
 import { McpError, object } from './mcp-task';
@@ -19,6 +19,7 @@ interface DecisionContext {
   author: Author;
   signal: AbortSignal;
   valid: () => boolean;
+  rejected(error: unknown): void;
 }
 
 async function run(
@@ -39,7 +40,7 @@ async function run(
     }
     case 'decision_report': {
       const input = parseDecisionReport(args);
-      if (!input.id) throw new InputError('id is required');
+      if (!input.id) throw new InvalidInput('id is required');
       return reply(decisions.report(folder, input.id, input, author));
     }
     default:
@@ -56,6 +57,7 @@ export async function callDecisionTool(
   try {
     return await run(desk, params['name'], object(params['arguments']), context);
   } catch (error) {
+    context.rejected(error);
     if (error instanceof DecisionMissing)
       return reply({ code: 'not_found', error: error.message }, true);
     if (error instanceof DecisionRefused)

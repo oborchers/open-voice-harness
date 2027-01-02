@@ -7,7 +7,14 @@
 - With the canvas preview on, a question shows what it rests on: PDF, picture and HTML page right on the card, any other file with its name and a download. Agents upload such a file for the working folder with `file_upload` and `basis: true`, without a conversation, and name it in `refs`. Only you and that agent read it. See [canvas](docs/canvas.md#what-a-question-rests-on).
 - A sheet that a decision of the same sender names shows beside the question and no longer as a card of its own. `basis: true` on `document_put` keeps it out of the cards from the start.
 - A file that nothing names any more is removed after 30 days.
-- API: `conversation_id` is optional in `FileUpload` and `FileLookup`, and a file of the working folder has none in `FileDownloadTicket`.
+- API: `conversation_id` is optional in `FileLookup`, and a file of the working folder has none in `FileUploadTicket` and `FileDownloadTicket`.
+
+### Refusals that name the field
+
+- A rejected request over REST, MCP or a voice tool says which field breaks which rule, never the value. Status and error codes are as before.
+- `ovh report` lists refused requests with route or tool and field, without content. Refused setup requests and key forms are not kept.
+- `artifact_create` and `file_upload` no longer need `conversation_id`. Without it they go where a notice of the same sender goes: the conversation of its open tasks, else the selected one. With open tasks in several conversations they ask for it.
+- API: `FileUploadTicket` and the MCP answer of `artifact_create` now name the `conversation_id`.
 
 ### Attach any file
 

@@ -80,7 +80,7 @@ async function serve() {
       now: () => Date.now() + days * day,
     });
   const shown = async () =>
-    ((await (await page('/v1/canvas')).json()) as CanvasResult).items!.map(({ ref }) => ref);
+    ((await (await page('/v1/canvas')).json()) as CanvasResult).items.map(({ ref }) => ref);
   const sheets = async () =>
     ((await (await page('/v1/documents')).json()) as DocumentList).documents;
   const { home } = options;
@@ -113,16 +113,14 @@ test('a file for the folder is read by its sender and the user alone', async () 
   expect((await server.page(`/v1/files/${id}`)).status).toBe(200);
 });
 
-test('basis and a conversation exclude each other, and one of them is needed', async () => {
+test('basis and a conversation exclude each other', async () => {
   const server = await serve();
   const conversation_id = `conv_${'0'.repeat(26)}`;
-  expect(await server.mine('/v1/files', { ...declared, conversation_id })).toMatchObject({
-    error: 'Send basis or conversation_id, not both',
+  const refused = await server.mine<{ error: string }>('/v1/files', {
+    ...declared,
+    conversation_id,
   });
-  const { basis: _basis, ...neither } = declared;
-  expect(await server.mine('/v1/files', neither)).toMatchObject({
-    error: expect.stringContaining('conversation_id'),
-  });
+  expect(refused.error).toStartWith('Send basis or conversation_id, not both');
 });
 
 test('a basis sheet never shows on its own, also not before the decision', async () => {

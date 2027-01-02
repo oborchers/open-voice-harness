@@ -12,6 +12,8 @@ import type {
 export interface ArtifactSender {
   principal: string;
   name: string;
+  /** The agent whose token this is, as for messages. */
+  backend?: string | undefined;
 }
 
 /** What an authenticated sender may do with shown texts of this working folder, by ID only. */

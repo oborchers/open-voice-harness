@@ -9,6 +9,8 @@ export interface EffectPermit {
 export interface ToolEffect {
   handler: ToolHandler;
   validate(input: JsonValue): boolean;
+  /** Which field of rejected input breaks which rule. */
+  explain?(input: JsonValue): string;
   source: string | ((input: JsonValue, result: JsonValue, dispatchSource?: string) => string);
   target?: (input: JsonValue) => { name: string; input: JsonValue; approvalKey?: string };
 }

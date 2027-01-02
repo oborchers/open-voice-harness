@@ -13,7 +13,7 @@ export const transferPath = '/v1/file-transfers/';
 
 export const fileMissing = 'File not found';
 
-export interface FileBytes {
+interface FileBytes {
   attachment: { name: string; mediaType: string };
   bytes: Uint8Array;
 }

@@ -126,14 +126,20 @@ function messageTarget(
       id: options.store.conversations.get(options.folder, input.conversation_id).sessionId,
       standalone: true as const,
     };
-  const owners = options.store.messageRouting.taskOwners(
-    options.folder,
-    principal,
-    backend ?? principal,
-  );
-  if (owners.length > 1)
-    throw new Conflict('Target conversation is ambiguous; supply task_id or conversation_id');
-  return { id: owners[0] ?? options.current(), standalone: true as const };
+  const sender = { principal, backend };
+  const id = senderConversation(options, sender, 'task_id or conversation_id');
+  return { id, standalone: true as const };
+}
+
+/** Where a sender's content goes that names no conversation: that of its tasks, else the selected one. */
+export function senderConversation(
+  { store, folder, current }: Pick<RoutingOptions, 'store' | 'folder' | 'current'>,
+  { principal, backend }: { principal: string; backend?: string | undefined },
+  supply: string,
+): SessionId {
+  const owners = store.messageRouting.taskOwners(folder, principal, backend ?? principal);
+  if (owners.length > 1) throw new Conflict(`Target conversation is ambiguous; supply ${supply}`);
+  return owners[0] ?? current();
 }
 
 function openTask<T extends { state: Parameters<typeof isTerminalTask>[0] }>(task: T): T {

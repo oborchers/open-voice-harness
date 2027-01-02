@@ -1,7 +1,7 @@
 import { parseFileLookup, parseFileUpload } from '@ovh/core';
 import { revoked, ServiceUnavailable } from './api-errors';
 import { attachmentResponse } from './conversation-input-api';
-import { principal, senderName, type RequestIdentity } from './credentials';
+import { clientSender, principal, type RequestIdentity } from './credentials';
 import { ownPage } from './desk-call';
 import { fileMissing, transferPath, type ClientFiles } from './file-client';
 import { withKey } from './message-api';
@@ -53,8 +53,7 @@ export function fileApi(files: ClientFiles | undefined, isUser: (request: Reques
     }
     const body = withKey(await readJson(request), request.headers.get('idempotency-key') ?? '');
     if (!valid()) return revoked();
-    const sender = { principal: principal(identity), name: senderName(identity) };
-    return answer(await files.upload(sender, parseFileUpload(body), host));
+    return answer(await files.upload(clientSender(identity), parseFileUpload(body), host));
   };
 }
 

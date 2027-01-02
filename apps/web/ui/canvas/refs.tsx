@@ -41,10 +41,10 @@ const fileQuery = ({ api }: Ports, id: string) => ({
 
 /** The content that a reference loads. A related question is not one. */
 function contentQueries(ports: Ports, refs: Reference[]): UseQueryOptions[] {
-  return refs.flatMap(({ id }) => {
-    if (id.startsWith('art_')) return [artifactQuery(ports, id) as UseQueryOptions];
-    if (id.startsWith('doc_')) return [sheetQuery(ports, id) as UseQueryOptions];
-    return id.startsWith('upl_') ? [fileQuery(ports, id) as UseQueryOptions] : [];
+  return refs.flatMap(({ id }): UseQueryOptions[] => {
+    if (id.startsWith('art_')) return [artifactQuery(ports, id)];
+    if (id.startsWith('doc_')) return [sheetQuery(ports, id)];
+    return id.startsWith('upl_') ? [fileQuery(ports, id)] : [];
   });
 }
 

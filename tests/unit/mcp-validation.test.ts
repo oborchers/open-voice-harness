@@ -81,6 +81,21 @@ test('errors beyond the cap are summarised and duplicates collapse', () => {
   );
 });
 
+test('an enum names the values that the schema allows', () => {
+  const properties = { kind: { enum: ['notice', 'question'] } };
+  const text = reason({ kind: 'SECRETVALUE' }, { properties, required: [] });
+  expect(text).toBe('Invalid MCP arguments: field /kind must be one of: notice, question');
+});
+
+test('the branches of a union read as alternatives', () => {
+  const properties = { at: { anyOf: [{ type: 'integer' }, { type: 'null' }] } };
+  const text = reason({ at: 'SECRETVALUE' }, { properties, required: [] });
+  expect(text).toBe(
+    'Invalid MCP arguments: field /at must match one of the allowed forms ' +
+      '(field /at must be integer or field /at must be null)',
+  );
+});
+
 test('no detail yields the plain message', () => {
   expect(describeInvalidArguments(null)).toBe('Invalid MCP arguments');
 });

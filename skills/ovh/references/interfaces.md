@@ -197,7 +197,8 @@ To show a text instead of speaking it, and to revise a shown one:
 ```
 
 `<conversation-id>` comes from the request and `<artifact-id>` from the result of
-`artifact_create` or from the request. `artifact_read` takes `artifact_id` and returns `text` and `revision`.
+`artifact_create` or from the request. Without one, leave `conversation_id` out:
+`artifact_create` and `file_upload` then choose the conversation as `notify` does. `artifact_read` takes `artifact_id` and returns `text` and `revision`.
 `artifact_edit` takes `edits` or the whole `text`. A refusal sets `isError`,
 changes nothing and returns the current text and revision.
 `artifact_open` takes `artifact_id` and optionally `at` (words of a heading, or a passage that
@@ -207,10 +208,10 @@ in the answer says why it did not jump.
 for it. Files it shows stay.
 
 To put a file into a conversation, or to fetch one, never pass its content as an argument.
-`file_upload` takes `conversation_id`, `name`, `media_type`, `size` in bytes, the `sha256` of the
-file in lowercase hexadecimal and optionally `idempotency_key`. Send the raw bytes to the
+`file_upload` takes `name`, `media_type`, `size` in bytes, the `sha256` of the file in lowercase
+hexadecimal and optionally `conversation_id` and `idempotency_key`. Send the raw bytes to the
 returned `upload_url` with `curl --data-binary @photo.png`. Without `upload_url` the file is
-already stored. `file_download` takes `conversation_id` and `file_id` and returns a
+already stored. The answer names the `conversation_id` that gets the file. `file_download` takes `conversation_id` and `file_id` and returns a
 `download_url`. Both addresses expire after 10 minutes and need no token, so do not repeat
 them in messages. Uploading shows nothing to the user.
 For the basis of a decision or sheet send `basis: true` instead of `conversation_id`, and name the
