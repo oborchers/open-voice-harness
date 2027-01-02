@@ -85,11 +85,7 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
   restore: [{}, { item: 1 }].map(plain),
   focus: [{ item: 1 }, {}].map(plain),
   overview: [{}, { show: false }].map(plain),
-  tidy: [
-    after({}, moved),
-    after({ sizes: 'default' as const }, moved),
-    after({ item: 1 }, moved),
-  ],
+  tidy: [after({}, moved), after({ sizes: 'default' as const }, moved), after({ item: 1 }, moved)],
   undo: [
     after({}, moved),
     after({ by: 'local' }, moved),

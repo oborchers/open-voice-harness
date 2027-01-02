@@ -1,18 +1,11 @@
 import type { CanvasClass } from '../contracts';
 import type { Fields } from './fields';
-import { headRows, overlaps, type Rect } from './grid';
-import type { Item } from './items';
+import { headRows, overlaps } from './grid';
+import { rectOf, type Item } from './items';
 
 /** The items that show on a screen, not in the inbox or the shelf. */
 export function shownOn(items: readonly Item[], screen: CanvasClass): Item[] {
   return items.filter((item) => item.state === 'canvas' && item.views[screen]?.shelved === false);
-}
-
-/** The place and size of an item on a screen, if it has one. */
-export function rectOf(item: Item, screen: CanvasClass): Rect | undefined {
-  const view = item.views[screen];
-  if (view?.x === undefined) return;
-  return { x: view.x, y: view.y!, w: view.w!, h: view.h! };
 }
 
 /** The window of the same topic that covers part of a shown one, the frontmost one. */

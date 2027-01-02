@@ -1,8 +1,8 @@
 import type { CanvasClass, CanvasItem } from '../contracts';
 import type { Fields } from './fields';
 import type { Size } from './grid';
-import { viewOf, type Item } from './items';
-import { coveredBy, raise, rectOf } from './layers';
+import { viewOf, type Item, rectOf } from './items';
+import { coveredBy, raise } from './layers';
 import { freePlace } from './placement';
 
 /** The size of a window that never had one, in cells. The screen may then fit it to its content. */

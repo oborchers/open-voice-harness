@@ -2,8 +2,8 @@ import { topicKey, topicsInUse } from '../contracts';
 import type { CanvasClass, CanvasItem, CanvasItemId, CanvasResult, CanvasView } from '../contracts';
 import type { Fields } from './fields';
 import { sizeOf, whereOf } from './grid';
-import type { Item } from './items';
-import { coveredBy, rectOf } from './layers';
+import { rectOf, type Item } from './items';
+import { coveredBy } from './layers';
 
 export interface Presentation {
   items: readonly Item[];

@@ -1,7 +1,6 @@
 import type { CanvasItem } from '../contracts';
 import type { Fields } from './fields';
-import type { Item } from './items';
-import { rectOf } from './layers';
+import { rectOf, type Item } from './items';
 import { sizes } from './open';
 import { gap } from './placement';
 

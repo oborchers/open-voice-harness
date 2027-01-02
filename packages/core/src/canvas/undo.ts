@@ -10,8 +10,7 @@ import {
   topicMover,
   type Logged,
 } from './history';
-import { freeNumber, loadGone, type Item } from './items';
-import { rectOf } from './layers';
+import { freeNumber, loadGone, type Item, rectOf } from './items';
 import { same, setValue, valueOf, type Author, type Change } from './log';
 import type { CanvasPorts } from './ports';
 import type { Run } from './targets';

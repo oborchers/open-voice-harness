@@ -3,8 +3,7 @@ import { InputError } from '../contracts';
 import { bottomOf, type Fields } from './fields';
 import { clamp, columns, inside, maxFitHeight, minHeight, minWidth, overlaps, rows } from './grid';
 import type { Rect } from './grid';
-import type { Item } from './items';
-import { rectOf } from './layers';
+import { rectOf, type Item } from './items';
 import { gap, sides } from './placement';
 import { label } from './targets';
 
@@ -18,7 +17,7 @@ export function placed(item: Item, command: CanvasCommand): Rect {
   return rect;
 }
 
-export function shown(item: Item, command: CanvasCommand): Rect {
+function shown(item: Item, command: CanvasCommand): Rect {
   if (item.state !== 'canvas') throw notThere(item, command);
   return placed(item, command);
 }

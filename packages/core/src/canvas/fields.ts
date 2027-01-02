@@ -1,12 +1,11 @@
 import { topicKey } from '../contracts';
-import { overlaps, rows, type Rect, type Size } from './grid';
-import type { Item } from './items';
-import { rectOf } from './layers';
+import { overlaps, type Rect, type Size } from './grid';
+import { rectOf, type Item } from './items';
 import { gap } from './placement';
 import type { CanvasSubject } from './ports';
 
 /** The size of a place that OVH gives by itself: three columns and three rows on a screen page. */
-export const autoSize: Size = { w: 32, h: 18 };
+const autoSize: Size = { w: 32, h: 18 };
 
 /** What gets a place as soon as it arrives. A text of a conversation gets one when it is opened. */
 const arriving: ReadonlySet<CanvasSubject['kind']> = new Set(['decision', 'series', 'document']);
@@ -67,8 +66,6 @@ export class Fields {
   }
 }
 
-/** The rows of a topic: a screen page, or more once something stands below it. */
+/** The row below the lowest of these places. */
 export const bottomOf = (taken: readonly Rect[]): number =>
   Math.max(0, ...taken.map(({ y, h }) => y + h));
-
-export const heightOf = (taken: readonly Rect[]): number => Math.max(rows, bottomOf(taken));
