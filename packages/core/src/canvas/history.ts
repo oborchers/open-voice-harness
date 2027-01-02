@@ -1,4 +1,5 @@
 import type { CanvasItemId, DatabasePort } from '../contracts';
+import type { Assignment } from './filing';
 import type { Rect } from './grid';
 import type { Author, Change } from './log';
 
@@ -12,10 +13,11 @@ export interface Logged {
 }
 
 /**
- * Commands that arranged something themselves: no arrival, no change of topic and no step through
- * the history.
+ * Commands that arranged or filed something themselves: no arrival, no change of topic and no step
+ * through the history. A correction changes no property of an item, so its changes are empty.
  */
-const arranging = "action NOT IN ('receive','topic','undo','redo') AND changes<>'[]'";
+const arranging =
+  "action NOT IN ('receive','topic','undo','redo') AND (changes<>'[]' OR action='assign')";
 const columns = 'seq,author,action,input,changes';
 
 /** The workbench has a history of its own beside that of the canvas, so each takes back its own. */
@@ -80,6 +82,17 @@ export function redoable(db: DatabasePort, { folder, bench }: History): Logged |
     )
     .get(folder, Number(bench)) as Row | null;
   return row ? logged(row) : undefined;
+}
+
+/** The corrections that stand, oldest first, each with whether the user gave it. */
+export function assignments(db: DatabasePort, folder: string) {
+  const rows = db
+    .query(
+      `SELECT json_extract(author,'$.user') AS user, json_extract(input,'$.rule') AS rule
+      FROM canvas_commands WHERE folder=? AND action='assign' AND undone_by IS NULL ORDER BY seq`,
+    )
+    .all(folder) as { user: number; rule: string }[];
+  return rows.map(({ user, rule }) => ({ rule: JSON.parse(rule) as Assignment, user: !!user }));
 }
 
 /** Marks commands as taken back by another one, or with null as standing again. */

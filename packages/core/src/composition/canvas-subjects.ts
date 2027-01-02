@@ -13,11 +13,18 @@ type Row = {
   topic?: string | null;
   area?: string | null;
   settled?: number;
+  /** What a correction of the topic is kept under, where it is not the reference. */
+  filed?: string;
 };
-const subject = (kind: CanvasSubject['kind'], row: Row | null): CanvasSubject | undefined => {
+const subject = (
+  kind: CanvasSubject['kind'],
+  ref: string,
+  row: Row | null,
+): CanvasSubject | undefined => {
   if (!row) return;
-  const { title, sender, topic, area, settled } = row;
+  const { title, sender, topic, area, settled, filed = ref } = row;
   return {
+    key: filed,
     kind,
     title: title ?? '',
     ...(sender && { sender }),
@@ -47,7 +54,8 @@ const queries = {
   doc_: {
     kind: 'document',
     sql: `SELECT json_extract(value,'$.title') AS title, json_extract(value,'$.sender') AS sender,
-        json_extract(value,'$.topic') AS topic, json_extract(value,'$.area') AS area
+        json_extract(value,'$.topic') AS topic, json_extract(value,'$.area') AS area,
+        'sheet:' || series AS filed
       FROM documents WHERE folder=?1 AND id=?2 AND state='current'`,
   },
 } as const;
@@ -56,6 +64,7 @@ const ofSeries = `folder=?1 AND series_key || coalesce('#' || series_edition,'')
 
 // The first decision with a topic says where the series stands, so that an answer moves nothing.
 const series = `SELECT json_extract(value,'$.content.series.title') AS title, sender,
+    'series:' || series_key AS filed,
     json_extract(placing.named,'$.topic') AS topic, json_extract(placing.named,'$.area') AS area,
     NOT EXISTS (SELECT 1 FROM decisions WHERE ${ofSeries} AND state IN ('open','clarifying'))
       AS settled
@@ -94,7 +103,7 @@ function ofFile(files: FolderFiles, id: string): CanvasSubject | undefined {
   const file = files(id);
   if (!file) return;
   const { name, principal, sender, topic, area } = file;
-  return subject('file', {
+  return subject('file', id, {
     title: name,
     sender: principal === 'user' ? null : sender,
     topic: topic ?? null,
@@ -115,5 +124,5 @@ export function canvasSubject(
   if (ref.startsWith('upl_')) return ofFile(file, ref);
   const known = queries[ref.slice(0, 4) as keyof typeof queries];
   const { kind, sql } = known ?? { kind: 'series' as const, sql: series };
-  return subject(kind, db.query(sql).get(folder, ref) as Row | null);
+  return subject(kind, ref, db.query(sql).get(folder, ref) as Row | null);
 }

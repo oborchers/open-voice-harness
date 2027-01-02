@@ -5,6 +5,7 @@ import type {
   DecisionEntry,
   DecisionPut,
   Digest,
+  Filed,
   FolderEvent,
   Identity,
   OrderItem,
@@ -28,6 +29,8 @@ export interface DecisionPorts {
   number(folder: string, ref: string): number | undefined;
   /** Topics that other things of the working folder carry, with the area where they say one. */
   topics(folder: string): { topic: string; area?: string | null }[];
+  /** The topic and area of a thing as filed by hand, given what its sender says. */
+  filed(folder: string, key: string, sent: Filed): Filed;
   /** Tells of a stored change, with the decision as it was before. */
   saved(prior: DecisionRow | undefined, next: DecisionRow): void;
   /** What an order says about a thing of the canvas beside its name, such as its file. */
@@ -100,7 +103,8 @@ export class DecisionStorage {
   }
   /** A sender gets an answer only by reading it, so a reply to its other calls leaves it out. */
   view(row: DecisionRow, forSender = false): Decision {
-    const { content, principal, answer, sent, closed_reason, superseded_by, report } = row.value;
+    const { principal, answer, sent, closed_reason, superseded_by, report } = row.value;
+    const { content } = row.value;
     const current = answer === undefined ? undefined : this.records.entry(answer);
     const entry = forSender && !current?.read ? undefined : current;
     const fingerprint = this.fingerprint(content);
@@ -110,7 +114,7 @@ export class DecisionStorage {
       ...(number ? { number } : {}),
       state: row.state,
       revision: row.revision,
-      content,
+      content: this.filed(row, content),
       principal,
       ...(fingerprint ? { fingerprint } : {}),
       ...(row.snoozedUntil ? { snoozed_until: row.snoozedUntil } : {}),
@@ -121,6 +125,13 @@ export class DecisionStorage {
       created_at: row.createdAt,
       updated_at: row.updatedAt,
     };
+  }
+  /** The content with the topic and area where the decision is filed. */
+  private filed(row: DecisionRow, content: DecisionPut): DecisionPut {
+    const { series } = content;
+    const key = series ? `series:${series.key}` : row.id;
+    const { topic, area } = this.ports.filed(row.folder, key, content);
+    return { ...content, ...(topic && { topic }), ...(area && { area }) };
   }
   save(row: DecisionRow): DecisionRow {
     const next = { ...row, updatedAt: this.now() };

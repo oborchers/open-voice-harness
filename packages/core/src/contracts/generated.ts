@@ -8324,7 +8324,7 @@ export interface FolderEvent {
  */
 export interface CanvasCommand {
   /**
-   * What to do. No action answers, approves or deletes anything. Only send hands something on.
+   * What to do. No action answers, approves or deletes anything. Only send hands something on. assign files a thing under a topic, or a topic elsewhere.
    */
   action:
     | "list"
@@ -8352,7 +8352,8 @@ export interface CanvasCommand {
     | "undo"
     | "redo"
     | "send"
-    | "withdraw";
+    | "withdraw"
+    | "assign";
   /**
    * The one item the action is about. Omit for list, overview, undo, redo, for actions that take items, with focus to clear the focus and with tidy to arrange every topic.
    */
@@ -8371,6 +8372,18 @@ export interface CanvasCommand {
    * With group: name of the set that the items form. With ungroup: the set to dissolve. Omit otherwise.
    */
   name?: string;
+  /**
+   * With assign: the topic that item goes to, a name in use or a new one. With from: the new name of that topic, or the topic that it becomes one with. Omit otherwise, and to only change the area of a topic.
+   */
+  topic?: Topic;
+  /**
+   * With assign: the topic to rename, join with another or move to an area, as list names it. What is sent later under this name lands there too. Omit when item names what to file.
+   */
+  from?: Topic;
+  /**
+   * With assign: the area that the topic belongs to, such as Private. Omit to keep it and for other actions.
+   */
+  area?: string;
   /**
    * With send: the name of the recipient, as list names it. Any name is taken. Omit for other actions.
    */
@@ -8725,6 +8738,10 @@ export interface CanvasResult {
   topics?: DecisionTopic[];
   counts?: CanvasCounts;
   order?: Order1;
+  /**
+   * With assign and undo: why a correction of the user stays as it is. Absent otherwise.
+   */
+  hint?: string;
   /**
    * With list: who an order can be given to.
    */
@@ -9403,7 +9420,7 @@ export interface DecisionPutResult {
    */
   similar?: DecisionSimilar[];
   /**
-   * What you can do about the similar ones.
+   * What you can do about the similar ones, and where the decision was filed if that differs from what you said. Never an error.
    */
   hint?: string;
   /**
@@ -9794,6 +9811,10 @@ export interface DocumentPutResult {
    * At most ten topics in use in the working folder, the closest name first.
    */
   topics: DecisionTopic[];
+  /**
+   * Where the sheet was filed, if that differs from what you said. Never an error.
+   */
+  hint?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

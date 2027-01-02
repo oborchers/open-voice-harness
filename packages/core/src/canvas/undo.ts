@@ -21,6 +21,10 @@ export interface Step {
   conflicts: CanvasConflict[];
   /** The commands that this one takes back, which redo needs again. */
   undid?: number[] | undefined;
+  /** What stays of the user's, and why. */
+  hint?: string | undefined;
+  /** Nothing at all was taken back. */
+  refused?: boolean | undefined;
   mark(seq: number): void;
 }
 
@@ -163,16 +167,22 @@ function chosen(db: DatabasePort, run: Run) {
   const entries = standing(db, history, after);
   const others = ({ author }: Logged) =>
     identity(author) !== identity(run.author) && (by === undefined || author.name === by);
-  const taken = since === undefined ? entries.slice(0, 1) : entries.filter(others);
-  if (!taken.length) throw new InputError('There is nothing to take back');
-  return { taken, kept: entries.filter((entry) => !taken.includes(entry)) };
+  const asked = since === undefined ? entries.slice(0, 1) : entries.filter(others);
+  if (!asked.length) throw new InputError('There is nothing to take back');
+  // No agent takes back a correction of the user.
+  const taken = asked.filter(
+    ({ action, author }) => run.author.user || action !== 'assign' || !author.user,
+  );
+  const hint = taken.length < asked.length ? 'The user filed this, so it stays there.' : undefined;
+  return { taken, hint, kept: entries.filter((entry) => !taken.includes(entry)) };
 }
 
 const historyOf = ({ folder, command }: Run) => ({ folder, bench: command.class === 'bench' });
 
 /** Takes back the latest command, or all that others gave since a sequence, newest first. */
 function undo(ports: CanvasPorts, run: Run): Step {
-  const { taken, kept } = chosen(ports.db, run);
+  const { taken, kept, hint } = chosen(ports.db, run);
+  if (!taken.length) return { conflicts: [], hint, refused: true, mark: () => {} };
   withGone(ports.db, run, taken);
   const conflicts = [...taken].reverse().flatMap((entry) => {
     const later = kept.filter(({ seq }) => seq > entry.seq);
@@ -182,7 +192,7 @@ function undo(ports: CanvasPorts, run: Run): Step {
   keepOnWorkbench(run);
   conflicts.push(...followTopics(ports, run));
   const undid = taken.map(({ seq }) => seq);
-  return { conflicts, undid, mark: (seq) => markUndone(ports.db, undid, seq) };
+  return { conflicts, undid, hint, mark: (seq) => markUndone(ports.db, undid, seq) };
 }
 
 /** Restores what the latest undo took back. */

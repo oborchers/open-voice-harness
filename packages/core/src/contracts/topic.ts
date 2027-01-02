@@ -11,6 +11,23 @@ export function topicKey(topic: string): string {
   return normalizeTopic(topic).toLowerCase();
 }
 
+/** The topic and area of a thing. */
+export interface Filed {
+  topic?: string | undefined;
+  area?: string | undefined;
+}
+
+/** Whether a sender is to be told: what it says differs from where the thing is filed. */
+export const refiled = (sent: Filed, filed: Filed): boolean =>
+  topicKey(sent.topic ?? '') !== topicKey(filed.topic ?? '') ||
+  topicKey(sent.area ?? '') !== topicKey(filed.area ?? '');
+
+/** The sentence that tells a sender about a correction. */
+export function correction({ topic, area }: Filed): string {
+  const where = [topic && `topic “${topic}”`, area && `area “${area}”`].filter(Boolean);
+  return `This was filed anew: ${where.join(', ')}. It stays there; use these names from now on.`;
+}
+
 interface Named {
   topic?: string | null | undefined;
   area?: string | null | undefined;

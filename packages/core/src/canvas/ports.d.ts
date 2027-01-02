@@ -15,6 +15,8 @@ import type {
 export interface CanvasSubject {
   kind: CanvasItem['kind'];
   title: string;
+  /** What a correction of its topic is kept under, so that it outlasts a new issue. */
+  key?: string | undefined;
   sender?: string | undefined;
   /** The subject that it belongs to, which decides the field that it stands in. */
   topic?: string | undefined;
