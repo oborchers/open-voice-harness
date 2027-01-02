@@ -308,8 +308,8 @@ it is off, their texts and fields are the ones without the preview.
   `content_json` and the user's words in `text`. `kind: "question"` asks the sender back, `later`
   puts it off. The result shows the next one. A sheet is marked as seen. Nothing takes a sent answer
   back by voice.
-- **What counts.** OVH refuses an answer to a decision that the model was not given in this call, to
-  one that changed since, and to an approval that the model never had in full.
+- **What counts.** OVH refuses an answer to a decision that it did not show in this call, and to one
+  that changed since. The state alone shows nothing, so a stray yes to it answers nothing.
 - **Screen.** A screen follows `canvas.present` with `action: "focus"`, `screen: "call"`, `ref` and
   `reason: "discussed"`. It reports what it shows with `POST /v1/decisions/{id}/shown`
   (`{"revision": 1, "visible": true}`, only the user). An answer by voice to an approval that is open

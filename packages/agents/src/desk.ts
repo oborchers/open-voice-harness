@@ -17,7 +17,7 @@ export interface DeskPort {
   answer(input: DeskReply): object;
 }
 
-export interface DeskReply {
+interface DeskReply {
   id: string;
   option_ids?: string[];
   values?: Record<string, string>;

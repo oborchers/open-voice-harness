@@ -71,7 +71,6 @@ export class Desk {
     const waiting = this.waiting(folder, call.scope);
     const sheets = this.sheets(folder);
     const next = waiting.slice(0, briefDecisions);
-    for (const decision of next) this.note(call, decision, false);
     const scope = call.scope ? { only: call.scope } : {};
     return {
       ...((waiting.length || call.scope) && {
@@ -138,11 +137,12 @@ export class Desk {
   private decide(folder: string, decision: Decision, input: DeskAnswer): object {
     const call = this.calls.of(folder);
     const known = call.given.get(decision.id);
-    // The user can only have answered what the model had when it heard them.
+    // The user can only have answered what was on screen and what the model had in full. The state
+    // alone does neither, so a yes to it answers nothing.
     const unread =
-      !known || (decision.content.approval && !known.whole)
-        ? 'You had not read this decision.'
-        : known.revision !== decision.revision
+      known === undefined
+        ? 'This decision was not shown yet.'
+        : known !== decision.revision
           ? 'The question has changed.'
           : undefined;
     if (unread) return this.unsent(folder, call, decision, unread);
@@ -166,7 +166,7 @@ export class Desk {
 
   private unsent(folder: string, call: DeskCallState, decision: Decision, reason: string): object {
     return {
-      not_sent: `${reason} Nothing was answered.`,
+      not_sent: `${reason} Nothing was answered. It is shown now: say what it is and ask the caller.`,
       decision: this.show(folder, call, decision),
     };
   }
@@ -213,15 +213,9 @@ export class Desk {
     };
   }
 
-  private note(call: DeskCallState, { id, revision }: Decision, whole: boolean): void {
-    const known = call.given.get(id);
-    if (!whole && known?.revision === revision && known.whole) return;
-    call.given.set(id, { revision, whole });
-  }
-
   /** Gives the model the whole decision and puts it on the screen of the call. */
   private show(folder: string, call: DeskCallState, decision: Decision) {
-    this.note(call, decision, true);
+    call.given.set(decision.id, decision.revision);
     this.ports.present(folder, [decision.id], this.focus(folder, decision.id));
     return decisionOf(decision, call.visible.get(decision.id) === decision.revision);
   }

@@ -160,6 +160,8 @@ export interface CallPlan {
   turns: number;
   /** The time zone of the caller's side. */
   zone?: string | undefined;
+  /** Switches the canvas preview on, as a setting of the run. */
+  preview?: true;
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime, folder: string): void;
   talk(caller: Talk): Promise<void>;
@@ -263,6 +265,10 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
       sources += `[servers.${server.name}]\ntransport="http"\nurl="${started.url}"\n`;
     }
     writeFileSync(join(home, 'mcp.toml'), sources);
+    if (plan.preview) {
+      mkdirSync(join(home, 'state'), { recursive: true });
+      writeFileSync(join(home, 'state', 'canvas-preview.toml'), 'enabled = true\n');
+    }
     for (const skill of plan.skills ?? []) {
       mkdirSync(join(home, 'skills', skill.name), { recursive: true });
       writeFileSync(join(home, 'skills', skill.name, 'SKILL.md'), skillFile(skill));

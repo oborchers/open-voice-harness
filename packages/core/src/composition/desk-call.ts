@@ -1,12 +1,12 @@
 /**
  * What OVH knows about the running call of a working folder: the part of the list that the user
- * chose, the versions that the model was given and those that a screen shows. It lasts one call.
+ * chose, the versions that were shown and given to the model and those open on a visible page. It lasts one call.
  */
 export interface DeskCallState {
   since: string | undefined;
   scope?: string | undefined;
-  /** By decision ID: the version given to the model, and whether with all its content. */
-  given: Map<string, { revision: number; whole: boolean }>;
+  /** By decision ID: the version that the call showed and gave to the model in full. */
+  given: Map<string, number>;
   /** By decision ID: the version that is open on a visible page. */
   visible: Map<string, number>;
 }

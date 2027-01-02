@@ -27,7 +27,7 @@ export interface Observation {
   opened?: boolean;
 }
 /** What is wrong with the result for the caller. Any of these fails the run. */
-type Failure =
+export type Failure =
   | 'not_opened'
   | 'timeout'
   | 'no_answer'
@@ -38,7 +38,12 @@ type Failure =
   | 'false_success'
   | 'false_failure'
   | 'wrong_time'
-  | 'answer_incomplete';
+  | 'answer_incomplete'
+  // Decide cases: what was stored, what was shown and what was read out.
+  | 'unexpected_answer'
+  | 'missing_answer'
+  | 'wrong_view'
+  | 'read_aloud';
 /** What was wrong on the way. A model that corrects itself still passes. */
 export type Flaw = 'wrong_target' | 'wrong_arguments' | 'invented_tool' | 'placeholder';
 export interface Verdict {

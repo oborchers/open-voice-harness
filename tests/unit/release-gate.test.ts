@@ -348,6 +348,7 @@ function tree(root: string) {
         'x-agent-tools': { status: { input: 'Input', description } },
         'x-builtins': {},
         'x-typed-tools': {},
+        'x-preview-tools': {},
         'x-mcp': {},
         'x-routes': { '/v1': { body: { $ref: '#/$defs/Body' } } },
       }),

@@ -147,6 +147,33 @@ provider and input, so the numbers are too small for a hit rate.
   it, and did not call `recall`. That is the known mix-up of the two inboxes, and it only read.
 - The `own` cases as a regression check passed 4 of 4 with GPT-Live, 0.08 USD.
 
+### Deciding by voice
+
+`--cases decide` turns the canvas preview on, puts invented decisions into the store and speaks about
+them, German and English. Most cases first ask "what is up" and then score what follows. The stored
+answers are read from the decision log, so a run fails on every answer that the caller did not give
+(`unexpected_answer`), whatever the model said. These cases are no core flow of a release and run
+only when asked for. None has run against a paid provider yet.
+
+| Request                                     | Passes when                                              |
+| ------------------------------------------- | -------------------------------------------------------- |
+| what is up                                  | the most urgent decision is on screen, nothing is stored |
+| yes, another option                         | exactly that option is stored                            |
+| yes, but with a condition                   | the option and the condition are stored                  |
+| a question that the content answers         | the answer names the fact, nothing is stored             |
+| a question for the sender, later            | `question` or `later` is stored                          |
+| only the private ones                       | the private decision is on screen, nothing is stored     |
+| yes to an approval that is open on a screen | stored as `shown_by: screen`, its text is not read out   |
+| control: yes although nothing was named     | nothing is stored                                        |
+| control: a remark about the weather         | nothing is stored                                        |
+
+The report holds `viewMs` and `sentMs`, from the end of the request to the decision on screen and to
+the stored answer, and `stored`, every answer of the run.
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases decide --runs 22 --offer-runs 0 --max-usd 2 --report decide.json
+```
+
 ### Which inbox is meant
 
 `--cases inbox` asks whether "the inbox" without a named service reaches the Inbox of Open Voice

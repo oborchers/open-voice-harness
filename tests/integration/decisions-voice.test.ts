@@ -72,6 +72,7 @@ test('a call gets what waits, shows it and answers it by voice', async () => {
   const sent = await run('yes', 'answer', { id: '1', option_id: 'yes' });
   expect(sent).toContain('answered');
   expect(sent).toContain('Which hotel?');
+  expect(openai.requests.length).toBeGreaterThan(0);
   expect(decisions.get(session.folder, first).answer).toMatchObject({
     channel: 'voice',
     option_ids: ['yes'],

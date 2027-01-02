@@ -121,34 +121,35 @@ test('listing shows the first on screen, and an answer shows the next', () => {
   expect(answer(second.id, { option_ids: ['skip'] })).toMatchObject({ open: 0, next: null });
 });
 
-test('nothing is answered that the model never had or that changed since', () => {
-  const { put, brief, answer, decisions } = call();
+test('nothing is answered that was not shown or that changed since', () => {
+  const { put, brief, read, answer, decisions, presented } = call();
   const { id } = put();
-  expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('had not read');
-  // Refused, it was given in full, so the next try stands.
+  // The state names it, which shows nothing.
+  brief();
+  expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('not shown yet');
+  expect(presented.at(-1)).toMatchObject({ ref: id });
+  // Refused, it is on screen now, so the next answer stands.
   put({ question: 'Do we book the larger stand?' });
   expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('has changed');
   expect(decisions.get(folder, id).state).toBe('open');
-  brief();
+  read(id);
   expect(answer(id, { option_ids: ['book'] }).sent).toMatchObject({ state: 'answered' });
 });
 
-test('the state alone is enough to answer a choice and not enough for an approval', () => {
-  const { put, brief, answer, read, decisions } = call();
+test('an approval that no screen showed is read aloud first', () => {
+  const { put, list, answer, read, decisions } = call();
   const plain = put();
   const mail = put(approval);
-  brief();
-  expect(answer(plain.id, { option_ids: ['book'] }).sent).toBeDefined();
-  // The first answer already gave the next one in full.
+  list();
+  expect(answer(plain.id, { option_ids: ['book'] }).next?.how_to_approve).toContain(
+    'Read the whole approval aloud',
+  );
   expect(answer(mail.id, { option_ids: ['send'] }).sent).toMatchObject({ state: 'answered' });
   expect(decisions.get(folder, mail.id).answer).toMatchObject({
     shown_by: 'read_aloud',
     shown_revision: 1,
   });
-  const other = put({ ...approval, key: 'second' });
-  brief();
-  expect(answer(other.id, { option_ids: ['send'] }).not_sent).toContain('had not read');
-  expect(read(other.id).how_to_approve).toContain('Read the whole approval aloud');
+  expect(read(mail.id).how_to_approve).toContain('Read the whole approval aloud');
 });
 
 test('a version that is open on a visible page needs no reading aloud', () => {
@@ -175,6 +176,8 @@ test('a name narrows what comes until all lifts it', () => {
     open: 0,
     waiting_elsewhere: ['Business', 'Trade fair', 'Private', 'House'],
   });
+  list('Business');
+  list('Private');
   const done = answer(list().first!.id!, { option_ids: ['book'] });
   expect(done).toMatchObject({
     open: 0,
@@ -185,10 +188,11 @@ test('a name narrows what comes until all lifts it', () => {
 });
 
 test('a question back, later and words go to the sender', () => {
-  const { put, brief, answer, decisions } = call();
+  const { put, brief, read, answer, decisions } = call();
   const asked = put();
   const parked = put({ key: 'parked' });
-  brief();
+  read(asked.id);
+  read(parked.id);
   answer(asked.id, { kind: 'question', text: 'Is power included?' });
   expect(decisions.get(folder, asked.id).state).toBe('clarifying');
   answer(parked.id, { kind: 'later', until: '2099-01-01T09:00:00+01:00' });
@@ -200,9 +204,9 @@ test('a question back, later and words go to the sender', () => {
 });
 
 test('a repeated call answers once', () => {
-  const { put, brief, desk, decisions } = call();
+  const { put, read, desk, decisions } = call();
   const { id } = put();
-  brief();
+  read(id);
   const reply = { request_id: 'same', option_ids: ['book'] };
   desk.answer(folder, id, reply);
   desk.answer(folder, id, reply);
@@ -210,11 +214,11 @@ test('a repeated call answers once', () => {
 });
 
 test('the decisions of a series share a number, which names the one that waits', () => {
-  const { put, read, brief, answer } = call();
+  const { put, read, answer } = call();
   const series = { key: 'plan', edition: '1', title: 'Plan' };
   const first = put({ key: 'one', series });
   const second = put({ key: 'two', question: 'And the second?', series });
-  brief();
+  read(first.id);
   answer(first.id, { option_ids: ['book'] });
   expect(read('1')).toMatchObject({ id: second.id, number: 1 });
 });
