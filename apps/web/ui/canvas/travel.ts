@@ -1,7 +1,6 @@
 import type { Decision, Document as Sheet } from '@ovh/core/contracts';
 import { useEffect, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { typing } from '../../platform/typing';
 import { areaKey, type Layout } from './fields';
 import type { Scope } from './scope';
 import type { BenchStore } from './use-bench';
@@ -86,6 +85,10 @@ export function travel({ stack, far, bench, shown }: Travelling) {
 }
 export type Travel = ReturnType<typeof travel>;
 
+/** A field has an undo of its own, also while it is empty: it brings back what was deleted. */
+const inField = (target: EventTarget | null) =>
+  !!(target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
+
 /** From afar, Cmd or Ctrl and Z take back the last arrangement of the user. */
 export function useUndoKey(
   root: RefObject<HTMLElement | null>,
@@ -96,7 +99,7 @@ export function useUndoKey(
     if (!page || !undo) return;
     const press = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey)) return;
-      if (event.shiftKey || event.altKey || typing() || dragging()) return;
+      if (event.shiftKey || event.altKey || inField(event.target) || dragging()) return;
       event.preventDefault();
       undo();
     };

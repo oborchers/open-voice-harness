@@ -124,7 +124,7 @@ export function swap(windows: readonly Item[], command: CanvasCommand, fields: F
   const [first, second] = windows;
   if (windows.length !== 2 || !first || !second)
     throw new InputError('swap needs two different items');
-  const [a, b] = [shown(first, command), shown(second, command)];
+  const [a, b] = [placed(first, command), placed(second, command)];
   if (fields.topic(first) !== fields.topic(second)) {
     const named = (item: Item) => fields.subject(item.ref)?.topic || 'no topic';
     throw new InputError(

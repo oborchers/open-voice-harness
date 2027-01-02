@@ -83,8 +83,9 @@ export function useFar(things: readonly Lying[], shown: string | undefined) {
   const riding = ride !== kept.ride;
   const shape = arrange(kept.shape, things, { watched: !!look && !riding, across });
   const layout = layOut(shape, things);
+  // Before the stage is measured there is nothing to frame on it.
   const camera =
-    riding && look ? frameOn(framed(look, layout), size, most[look.level]) : kept.camera;
+    riding && look && size.w ? frameOn(framed(look, layout), size, most[look.level]) : kept.camera;
   if (riding || JSON.stringify(shape) !== JSON.stringify(kept.shape))
     setKept({ shape, ride, camera });
   // The card stands where its tile is; without one, in the middle of the world.
