@@ -115,7 +115,8 @@ the same after a reload.
   `letter`: `reply`, `facts`, `context`, `approval` and the IDs that the question refers to, with
   the files of a sheet. A part has no number: name it by `item` and `part`. The number of a text
   that is a part of the shown question names that part too. What already lies there on its own shows
-  once, as its own window, and stays when the question is replaced.
+  once, as its own window, and stays when the question is replaced. `list` names it among the parts with
+  that `number`.
 - **Answered.** An answered question and its parts show nowhere. When it waits again before another
   question was laid there, it is back as before.
 - **Nothing moves by itself** that somebody placed with `move`, `resize`, `tile` or `open` with `x`
