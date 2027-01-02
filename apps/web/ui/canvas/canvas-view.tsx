@@ -1,5 +1,5 @@
 import { PanelLeft } from 'lucide-react';
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { fitVisualViewport } from '../../platform/visual-viewport';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
@@ -13,7 +13,9 @@ import { scopeName } from './scope';
 import { Stage } from './stage';
 import { withTexts } from './scope';
 import { tileId, tilesOf, type Tile } from './tiles';
-import { travel, useUndoKey, type Travel } from './travel';
+import { travel, useUndoKey, type ToBench, type Travel } from './travel';
+import { useBench, type Bench } from './use-bench';
+import { Carried, useCarry } from './use-carry';
 import type { Answers } from './use-decisions';
 import { useFar, type Spot } from './use-far';
 import { usePinch } from './use-pinch';
@@ -86,15 +88,54 @@ function spotUnder(tiles: Tile[], over: Element): Spot | undefined {
   return found && spotOf(found);
 }
 
+/** The workbench as the ways to it see it. A phone has none. */
+function toBench({ narrow, answers }: CanvasViewProps, bench: Bench): ToBench | undefined {
+  if (narrow) return;
+  const { shown, show } = answers.bench;
+  const question = bench.question;
+  return { shown, show, lay: (ref) => void bench.lay(ref), question };
+}
+
+/** The stack opens cards by their ID, and an edition of a series lies there under its name. */
+const cardOf = (stack: Stack, ref: string | undefined) =>
+  stack.all.find((one) => tileId(one) === ref)?.id;
+
+/** The windows of the overview that lie on the workbench too, and how a window gets there. */
+function useBenchOf(props: CanvasViewProps, stack: Stack, root: RefObject<HTMLElement | null>) {
+  const bench = useBench(props.ports, props.signedIn && !props.narrow);
+  const lying = new Set(bench.windows.filter(({ part }) => !part).map(({ ref }) => ref));
+  const to = toBench(props, bench);
+  return { bench, lying, to: to && { ...to, question: cardOf(stack, bench.question) }, root };
+}
+
+/** Carrying a window of the overview there. */
+function useCarried(
+  { ports }: CanvasViewProps,
+  { bench, to, root }: ReturnType<typeof useBenchOf>,
+  stage: HTMLElement | null,
+  travelling: Travel,
+) {
+  return useCarry({
+    env: ports.env,
+    bench,
+    shown: travelling.at === 'bench',
+    root: () => (to ? root.current : null),
+    stage: () => stage,
+    open: () => travelling.to('bench'),
+    leave: travelling.overview,
+  });
+}
+
 function Header(
   props: CanvasViewProps & {
     stack: Stack;
     travelling: Travel;
     counter: ReactNode;
     work: ReactNode;
+    lying: number;
   },
 ) {
-  const { narrow, leave, travelling, counter, work } = props;
+  const { narrow, leave, travelling, counter, work, lying } = props;
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-2 px-2">
       <Button variant="ghost" size="sm" className="h-11 px-2" onClick={leave}>
@@ -104,7 +145,7 @@ function Header(
       <h1 className="sr-only">Canvas</h1>
       {narrow && counter}
       {work}
-      {!narrow && <DistanceSwitch travel={travelling} />}
+      {!narrow && <DistanceSwitch travel={travelling} lying={lying} />}
     </header>
   );
 }
@@ -114,20 +155,26 @@ export function CanvasView(props: CanvasViewProps) {
   const { ports, answers, narrow, signedIn, inCall, status, bar } = props;
   const stack = useStack(ports, answers, signedIn);
   const { places, tiles, far, shown, there } = useWorld(props, stack);
-  const travelling = travel({ stack, far, bench: answers.bench, shown, there });
+  const canvas = useFittedCanvas();
+  const surface = useBenchOf(props, stack, canvas);
+  const { bench, lying } = surface;
+  const travelling = travel({ stack, far, bench: surface.to, shown, there });
+  const carried = useCarried(props, surface, far.element, travelling);
   const { follow } = stack;
   const { ride } = far;
+  const { show } = answers.bench;
   const following = useCallback(
     ({ ref, only }: Presented) => {
       follow(ref, only);
+      show(false);
       ride(undefined);
     },
-    [follow, ride],
+    [follow, show, ride],
   );
   useFollowCall(inCall ? following : undefined, true);
-  const canvas = useFittedCanvas();
   useLayer(() => stack.list(false), stack.listed);
-  useUndoKey(canvas, far.look ? places.undo : undefined);
+  const undo = travelling.at === 'bench' ? () => bench.undo() : undefined;
+  useUndoKey(canvas, far.look ? places.undo : undo);
   usePinch(far.element, (closer, over) => travelling.step(closer, spotUnder(tiles, over)));
   const counter = <Counter stack={stack} above={!narrow} />;
   const work = <WorkThrough {...{ far, stack }} travel={travelling} />;
@@ -136,7 +183,7 @@ export function CanvasView(props: CanvasViewProps) {
       ref={canvas}
       className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink"
     >
-      <Header {...props} {...{ stack, travelling, counter, work }} />
+      <Header {...props} {...{ stack, travelling, counter, work }} lying={bench.windows.length} />
       {status}
       <div className="flex min-h-0 flex-1">
         {!narrow && (
@@ -154,7 +201,7 @@ export function CanvasView(props: CanvasViewProps) {
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <Stage
-            {...{ ports, answers, stack, narrow, inCall, counter, far }}
+            {...{ ports, answers, stack, narrow, inCall, counter, far, bench }}
             field={
               narrow ? null : (
                 <Field
@@ -162,6 +209,9 @@ export function CanvasView(props: CanvasViewProps) {
                   look={(area) => travelling.choose(area === undefined ? {} : { area })}
                   open={travelling.card}
                   swap={places.swap}
+                  carry={carried.carry}
+                  lay={(ref) => void bench.lay(ref)}
+                  lying={lying}
                 />
               )
             }
@@ -169,6 +219,7 @@ export function CanvasView(props: CanvasViewProps) {
         </div>
       </div>
       <CanvasBar {...bar} />
+      <Carried held={carried.held} box={carried.box} />
     </div>
   );
 }

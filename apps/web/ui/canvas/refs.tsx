@@ -9,7 +9,7 @@ import { HtmlView } from '../html-view';
 import { Markdown } from '../markdown';
 import { Skeleton } from '../skeleton';
 import type { Reference } from './model';
-import { Piece, useHandle } from './parts';
+import { Handle, Piece } from './parts';
 
 interface RefProps extends Reference {
   ports: Ports;
@@ -61,7 +61,7 @@ export function useUnshown(ports: Ports, refs: Reference[]): number {
   return queries.filter(({ data, isError }) => isError && !data).length;
 }
 
-function Failed({ retry }: { retry: () => unknown }) {
+export function Failed({ retry }: { retry: () => unknown }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
       The content could not be loaded.
@@ -82,23 +82,18 @@ function Part({
   action?: ReactNode;
   children?: ReactNode;
 }) {
-  const { handle, close } = useHandle();
   return (
     <section
       aria-label={name}
       // Clipped, not scrolled, so that it is never narrower than what it holds.
       className="overflow-clip rounded-2xl border border-line bg-side"
     >
-      <div
-        {...handle}
-        className="flex items-center gap-2 border-b border-line px-3 last:border-b-0"
-      >
+      <Handle className="flex items-center gap-2 border-b border-line px-3 last:border-b-0">
         <h3 className="min-w-0 flex-1 py-2 text-sm font-semibold break-words">
           {option ? `${option}: ${name}` : name}
         </h3>
         {action}
-        {close}
-      </div>
+      </Handle>
       {children}
     </section>
   );
@@ -109,31 +104,45 @@ const tall = 'bench-fill flex h-[60dvh] min-h-64 flex-col overflow-auto';
 /** Until its content is there, a part has this name. */
 const unnamed = 'Attachment';
 
+/** What an artifact holds: its file, or its text. */
+export function ArtifactBody({
+  ports: { api, env },
+  artifact,
+  inCall,
+}: {
+  ports: Ports;
+  artifact: Artifact;
+  inCall: boolean;
+}) {
+  const { file, text } = artifact.data;
+  if (!file) {
+    const conversation = artifact.sessionId.replace(/^ses_/, 'conv_');
+    return <Markdown className="px-3 py-2" text={text} conversation={conversation} />;
+  }
+  return (
+    <div className={tall}>
+      <FileBody
+        api={api}
+        env={env}
+        inCall={inCall}
+        artifact={artifact}
+        held={false}
+        start={nothing}
+        shown={nothing}
+      />
+    </div>
+  );
+}
+
 /** One artifact that the question points to, as it is now. Reading it here changes nothing. */
 export function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
-  const { api, env } = ports;
   const { data, isError, refetch } = useQuery<Artifact>(artifactQuery(ports, id));
   const content = () => {
     if (isError && !data) return <Failed retry={refetch} />;
     if (!data) return <Skeleton className="h-24 w-full" />;
-    const conversation = data.sessionId.replace(/^ses_/, 'conv_');
     return (
       <Part name={data.data.title} option={option}>
-        {data.data.file ? (
-          <div className={tall}>
-            <FileBody
-              api={api}
-              env={env}
-              inCall={inCall}
-              artifact={data}
-              held={false}
-              start={nothing}
-              shown={nothing}
-            />
-          </div>
-        ) : (
-          <Markdown className="px-3 py-2" text={data.data.text} conversation={conversation} />
-        )}
+        <ArtifactBody ports={ports} artifact={data} inCall={inCall} />
       </Part>
     );
   };
@@ -145,11 +154,17 @@ export function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
 }
 
 /** What of a file is drawn: a picture, a PDF or a page. Any other file has its name alone. */
-function BasisBody({ ports: { api }, file }: { ports: Ports; file: FileDownloadTicket }) {
+export function BasisBody({ ports: { api }, file }: { ports: Ports; file: FileDownloadTicket }) {
   const { file_id: id, name, media_type: type } = file;
   const load = () => api.basisBytes(id);
   if (type.startsWith('image/'))
-    return <img src={basisAddress(id)} alt={name} className="mx-auto max-h-[70dvh] max-w-full" />;
+    return (
+      <img
+        src={basisAddress(id)}
+        alt={name}
+        className="bench-picture mx-auto max-h-[70dvh] max-w-full"
+      />
+    );
   if (type === 'application/pdf')
     return (
       <div className={tall}>

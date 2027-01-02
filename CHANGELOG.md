@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Work on a free workbench
+
+- On a large screen "Workbench" is a free surface that stays as you leave it, also after a reload. Opened from a card, the question lies there with a window for each part. The next question replaces it, and what you laid beside it stays. An answered question disappears.
+- Drag a window from the overview onto "Workbench", hold it for a moment and let go where it should lie. A right click on a window of the overview offers "Add to workbench".
+- Take a window by its head to move it, drag its corner to resize it. Against a side or corner it fills that part, against the top the whole surface, shown before you let go. A double click on the head fills the surface and gives the size back. Arrows move a focused head, Shift and arrows resize it.
+- What you placed never moves by itself. "Tidy up" in the menu arranges everything, and Cmd or Ctrl and Z take the last change back.
+- A window that a sender moved or brought names it, with "Undo" beside it.
+- The × of a window takes it off the workbench only. The thing stays in the overview.
+- An approval no longer holds its parts: you can take them off. Your answer is sent only once all that it covers is in sight; else the first tap brings it back.
+- The buttons "Add …", "Bring back …" and "Reset layout" are gone. Drag from the overview, and bring a part back in the menu of a window.
+
 ### A workbench that the server keeps
 
 - The canvas has a second surface, the workbench: one free area of the working folder for a question with its parts and for anything from any topic beside it. Agents reach it with `class: "bench"` over MCP and REST. See [canvas](docs/canvas.md#workbench).
@@ -9,7 +20,6 @@
 - What somebody placed never moves by itself. Something new takes a gap, and only `tidy` arranges everything. A window that a sender moved or brought names it, and `undo` takes it back.
 - API: `class` takes `bench`, `part` names a part of a question, a listed item has `parts`, and a window of the workbench has `by`.
 - The database moves to schema 23 at the first start and keeps every place. OVH saves a backup beside it first. An older release does not open the upgraded database.
-- The page does not draw this surface yet.
 
 ### See everything from afar and ride there
 
@@ -22,13 +32,6 @@
 - A question on a large screen is drawn larger.
 - A card that is not in view counts as not shown. A ride loads no page anew and keeps what you typed.
 - `swap` also trades two items that wait unopened in their places, and opens them.
-
-### Take a card apart on the workbench
-
-- On a large screen the canvas has a switch "Card" and "Workbench" at the top right. On the workbench the question with its answers, the facts, texts, pictures, PDFs and pages are parts of their own. Take a part by its head to move it, drag its corner to resize it, and put it away and bring it back.
-- A sheet of the same topic can be laid beside the question. "Reset layout" in the card menu puts every part back.
-- Switching loads no page anew and keeps what you typed. The layout lasts until you answer the question and is kept in this browser tab only.
-- An approval keeps all that it covers on the workbench. A phone has the card as before.
 
 ### Decide by voice
 

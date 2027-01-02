@@ -23,14 +23,27 @@ function byKeys(event: KeyboardEvent<HTMLDivElement>) {
  * What is rarely wanted, behind a right click or a long press on the head of the card. The content
  * below keeps the menu of the browser.
  */
-export function CardMenu({ groups, children }: { groups: MenuEntry[][]; children: ReactNode }) {
+export function CardMenu({
+  groups,
+  bare,
+  children,
+}: {
+  groups: MenuEntry[][];
+  /** The child is the place of the menu itself, without a box around it. */
+  bare?: boolean;
+  children: ReactNode;
+}) {
   const filled = groups.filter((group) => group.length);
   return (
     <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>
-        <div onKeyDown={byKeys} className="select-none md:select-text">
-          {children}
-        </div>
+      <ContextMenu.Trigger asChild {...(bare && { onKeyDown: byKeys })}>
+        {bare ? (
+          children
+        ) : (
+          <div onKeyDown={byKeys} className="select-none md:select-text">
+            {children}
+          </div>
+        )}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className="z-50 min-w-56 rounded-xl border border-line bg-menu p-1.5 text-ink shadow-lg">

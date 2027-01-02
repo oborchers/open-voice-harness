@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Controls, type Panel } from './answers';
-import { untouched } from './bench-layout';
 import { Basis, hasBasis, Head, Reason } from './card';
 import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { inSeries, laterTimes, neighbours, questionSize, referenced } from './model';
-import { BenchContext, useBench, type Bench } from './parts';
+import { useLay } from './parts';
 import { useUnshown } from './refs';
+import { useUnseen } from './unseen';
 import { useShownReport } from './use-presented';
 import { sameScope, scopeName, type Scope } from './scope';
 import type { Answering, Answers } from './use-decisions';
@@ -121,9 +121,14 @@ export function Steps({
 type Version = ReturnType<typeof useShownVersion>;
 
 /** Sends answers for the shown version of the question. */
-function useSend({ decision, shown, answers, order, answered }: DetailProps & Version) {
+function useSend(
+  { decision, shown, answers, order, answered }: DetailProps & Version,
+  unseen: ReturnType<typeof useUnseen>,
+) {
   const { id } = decision;
   return (answer: Answering) => {
+    // What an approval covers and does not show is brought into sight instead; nothing is sent.
+    if (answer.kind === 'answer' && unseen.hidden) return unseen.reveal();
     const walked = order;
     // An approval is one tap: the tap itself says that this version was on the screen.
     const proof =
@@ -147,6 +152,10 @@ interface Acting {
   setPanel: (panel: Panel) => void;
   /** How much of what an approval points to is not on the card. */
   unshown: number;
+  /** What it covers had to be brought back into sight, so the answer was not sent yet. */
+  brought: boolean;
+  /** On the workbench: no walk through the cards from here. */
+  laid: boolean;
 }
 
 /** What the user can do with the question, beside it or at the bottom of a phone. */
@@ -167,6 +176,11 @@ function Keys(props: DetailProps & Version & Acting) {
         </p>
       )}
       <Delivery answers={answers} id={id} taken={() => answered(id, order)} />
+      {props.brought && (
+        <p role="status" className="text-sm font-medium text-warn">
+          Brought into sight what this covers. Press your answer again.
+        </p>
+      )}
       {shown.content.form === 'approval' && props.unshown > 0 && (
         <p className="text-sm text-muted">
           {props.unshown === 1 ? 'One attachment' : `${props.unshown} attachments`} could not be
@@ -182,7 +196,7 @@ function Keys(props: DetailProps & Version & Acting) {
         busy={props.busy}
         panel={props.panel}
         setPanel={props.setPanel}
-        steps={<Steps order={order} id={id} choose={choose} />}
+        steps={props.laid ? null : <Steps order={order} id={id} choose={choose} />}
       />
     </div>
   );
@@ -203,13 +217,8 @@ export function partEntries({
   ];
 }
 
-/** Puts every part back where the card has it. Offered once something was changed by hand. */
-function layoutEntries({ on, layout, change }: Bench): MenuEntry[] {
-  return on && layout.pinned ? [{ label: 'Reset layout', run: () => change(() => untouched) }] : [];
-}
-
 /** What is rarely wanted: the other ways to not answer, and what to look at. */
-function menu(props: DetailProps & Version & Acting, bench: Bench): MenuEntry[][] {
+function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
   const { shown, busy, send, setPanel } = props;
   const open = shown.state === 'open' || shown.state === 'clarifying';
   const later = [...laterTimes(Date.now()), { label: 'Without a time', until: undefined }];
@@ -223,7 +232,6 @@ function menu(props: DetailProps & Version & Acting, bench: Bench): MenuEntry[][
           run: () => send({ kind: 'later', ...(until ? { until } : {}) }),
         }))
       : [],
-    layoutEntries(bench),
     partEntries(props),
   ];
 }
@@ -233,11 +241,12 @@ export function Detail(props: DetailProps) {
   const { ports, decision, all, now, inCall, narrow, choose } = props;
   const version = useShownVersion(decision);
   const { shown } = version;
+  const laid = !!useLay();
+  const unseen = useUnseen(shown);
   // What is reported is what stands on the card, not a newer version that waits for its key.
-  useShownReport(ports, shown, !props.away);
+  useShownReport(ports, shown, !props.away && !unseen.hidden);
   const [panel, setPanel] = useState<Panel>();
-  const bench = useBench();
-  const send = useSend({ ...props, ...version });
+  const send = useSend({ ...props, ...version }, unseen);
   const busy = version.newer || !!props.answers.state(decision.id).outgoing;
   const unshown = useUnshown(ports, referenced(shown.content));
   const heading = useRef<HTMLHeadingElement>(null);
@@ -248,9 +257,10 @@ export function Detail(props: DetailProps) {
   }, []);
   const open = (id: string) =>
     all.some((other) => other.id === id) ? () => choose(id) : undefined;
-  const acting = { ...props, ...version, send, busy, panel, setPanel, unshown };
+  const brought = unseen.revealed && !unseen.hidden;
+  const acting = { ...props, ...version, send, busy, panel, setPanel, unshown, brought, laid };
   const head = (
-    <CardMenu groups={menu(acting, bench)}>
+    <CardMenu groups={menu(acting)}>
       <Head decision={shown} series={inSeries(all, decision)} now={now} heading={heading} />
     </CardMenu>
   );
@@ -260,15 +270,5 @@ export function Detail(props: DetailProps) {
   ) : null;
   const keys = <Keys {...acting} />;
   const long = questionSize(shown.content.question) === 'long';
-  // The workbench follows the version on the card: an approval stays whole.
-  const onCard = {
-    ...bench,
-    removable: shown.content.form !== 'approval',
-    rests: referenced(shown.content).map(({ id }) => id),
-  };
-  return (
-    <BenchContext.Provider value={onCard}>
-      <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />
-    </BenchContext.Provider>
-  );
+  return <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />;
 }

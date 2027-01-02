@@ -8,7 +8,7 @@ import type { Stack } from './use-stack';
  * The quiet switch at the top right between the three places. It keeps its place and its words.
  * How far the overview looks is chosen in the sidebar.
  */
-export function DistanceSwitch({ travel }: { travel: Travel }) {
+export function DistanceSwitch({ travel, lying }: { travel: Travel; lying: number }) {
   const { at, open } = travel;
   const far = at !== 'card' && at !== 'bench';
   const places = [
@@ -22,12 +22,19 @@ export function DistanceSwitch({ travel }: { travel: Travel }) {
         <button
           key={name}
           type="button"
+          data-bench-switch={name === 'Workbench' ? '' : undefined}
           aria-pressed={pressed}
           disabled={shut && !pressed}
           onClick={go}
           className="min-h-9 cursor-pointer rounded-[0.625rem] px-3 text-sm text-muted disabled:cursor-default disabled:opacity-50 aria-pressed:bg-raise aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-sm"
         >
           {name}
+          {/* How much lies on the workbench, which the name of the key does not change with. */}
+          {name === 'Workbench' && lying > 0 && (
+            <span className="ml-1.5 text-xs tabular-nums" aria-hidden="true">
+              {lying}
+            </span>
+          )}
         </button>
       ))}
     </div>

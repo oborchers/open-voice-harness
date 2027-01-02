@@ -10,11 +10,14 @@ const above = 0.4;
 export function Frame({
   counter,
   place,
+  surface,
   children,
 }: {
   counter: ReactNode;
   /** Changes when the card is another one or its content arrived. Empty stays at the top. */
   place: string;
+  /** The stage is the surface of the workbench: the card's parts are placed on it. */
+  surface: boolean;
   children: ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -33,16 +36,23 @@ export function Frame({
   return (
     <div
       ref={frame}
-      // The room in which the parts of the workbench can be moved.
-      data-bench-area=""
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6"
+      data-surface={surface ? '' : undefined}
+      className={
+        surface
+          ? 'relative min-h-0 flex-1 overflow-hidden'
+          : 'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6'
+      }
     >
       <div
         ref={box}
         style={{ marginTop: top }}
-        className="mx-auto flex w-full max-w-xl shrink-0 flex-col pb-6 min-[120rem]:not-has-[[data-wide],[data-long],[data-list],[data-bench]]:max-w-4xl has-[[data-list]]:max-w-2xl has-[[data-long]]:max-w-3xl min-[120rem]:has-[[data-long]]:max-w-6xl has-[[data-wide]]:max-w-[110rem] min-[120rem]:has-[[data-wide]:not([data-bench])]:max-w-[125rem]"
+        className={
+          surface
+            ? 'contents'
+            : 'mx-auto flex w-full max-w-xl shrink-0 flex-col pb-6 min-[120rem]:not-has-[[data-wide],[data-long],[data-list]]:max-w-4xl has-[[data-list]]:max-w-2xl has-[[data-long]]:max-w-3xl min-[120rem]:has-[[data-long]]:max-w-6xl has-[[data-wide]]:max-w-[110rem] min-[120rem]:has-[[data-wide]]:max-w-[125rem]'
+        }
       >
-        <div className="flex pb-4">{counter}</div>
+        <div className={surface ? 'hidden' : 'flex pb-4'}>{counter}</div>
         {children}
       </div>
     </div>

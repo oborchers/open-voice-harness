@@ -6,8 +6,11 @@ const slop = 6;
 export interface Drag {
   /** The pointer has moved far enough: what is dragged starts from where it is now. */
   start: () => void;
-  /** How far the pointer is from where it went down, in the pixels of the dragged element. */
-  move: (dx: number, dy: number) => void;
+  /**
+   * How far the pointer is from where it went down, in the pixels of the dragged element, and
+   * where it is on the screen.
+   */
+  move: (dx: number, dy: number, at: { x: number; y: number }) => void;
   /** Escape, or the system took the pointer: back to where it started. */
   cancel: () => void;
   /** The pointer was let go after a drag. */
@@ -37,16 +40,16 @@ function follow(handle: HTMLElement, press: Pressed, drag: Drag): () => void {
       page.documentElement.dataset['dragging'] = '';
       drag.start();
     }
-    drag.move(dx / scale, dy / scale);
+    drag.move(dx / scale, dy / scale, { x: event.clientX, y: event.clientY });
   };
   const release = () => {
     if (dragging) drag.drop?.();
     end();
   };
   const end = () => {
-    handle.removeEventListener('pointermove', move);
-    handle.removeEventListener('pointerup', release);
-    handle.removeEventListener('pointercancel', cancel);
+    page.removeEventListener('pointermove', move);
+    page.removeEventListener('pointerup', release);
+    page.removeEventListener('pointercancel', cancel);
     page.removeEventListener('keydown', escape, true);
     delete page.documentElement.dataset['dragging'];
   };
@@ -62,9 +65,10 @@ function follow(handle: HTMLElement, press: Pressed, drag: Drag): () => void {
     cancel();
   };
   handle.setPointerCapture(pointerId);
-  handle.addEventListener('pointermove', move);
-  handle.addEventListener('pointerup', release);
-  handle.addEventListener('pointercancel', cancel);
+  // On the page, so that a drag goes on while the view under the handle changes.
+  page.addEventListener('pointermove', move);
+  page.addEventListener('pointerup', release);
+  page.addEventListener('pointercancel', cancel);
   page.addEventListener('keydown', escape, true);
   return end;
 }

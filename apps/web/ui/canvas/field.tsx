@@ -1,4 +1,5 @@
 import { aside, areaKey, laneKey, type Layout, type Rect } from './fields';
+import type { Carry } from './use-carry';
 import type { Ports } from '../hooks';
 import { Ride } from './ride';
 import type { Tile } from './tiles';
@@ -14,6 +15,11 @@ export interface FieldProps {
   open: (id: string) => void;
   /** Lets two things of one topic trade their places. */
   swap: (tile: Tile, there: Tile) => void;
+  /** Takes a window to the workbench. */
+  carry: Carry;
+  /** Adds a thing to the workbench, and what lies there already. */
+  lay: (ref: string) => void;
+  lying: ReadonlySet<string>;
 }
 
 const waiting = (tiles: readonly Tile[]) => tiles.reduce((sum, tile) => sum + tile.waiting, 0);
@@ -66,6 +72,9 @@ function Windows(props: FieldProps) {
         gone={!placed}
         drop={placed ? dropIn(props, layout, lane, tile) : undefined}
         open={() => props.open(tile.open)}
+        carry={props.carry}
+        lay={() => props.lay(tile.id)}
+        lying={props.lying.has(tile.id)}
       />
     );
   });
