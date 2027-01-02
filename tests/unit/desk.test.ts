@@ -395,6 +395,31 @@ test('a number means the member of a series whose card is visible', () => {
   expect(decisions.get(folder, second.id).state).toBe('answered');
 });
 
+test('a member of a series that the user paged to takes the answer by its number', () => {
+  const { put, list, desk, answer, decisions } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  const first = put({ key: 'one', series });
+  const second = put({ key: 'two', question: 'And the second?', series });
+  // The voice spoke about the first, then the user pressed Next.
+  list();
+  desk.shown(folder, first.id, { revision: 1, visible: true });
+  desk.shown(folder, first.id, { revision: 1, visible: false });
+  desk.shown(folder, second.id, { revision: 1, visible: true });
+  answer('1', { option_ids: ['skip'] });
+  expect(decisions.get(folder, second.id).state).toBe('answered');
+  expect(decisions.get(folder, first.id).state).toBe('open');
+});
+
+test('a new version that the user has open takes the answer, although the call read the old one', () => {
+  const { put, read, desk, answer, decisions } = call();
+  const { id } = put(approval);
+  read(id);
+  put({ ...approval, approval: { ...approval.approval!, text: 'Come by on Friday.' } });
+  desk.shown(folder, id, { revision: 2, visible: true });
+  expect(answer(id, { option_ids: ['send'] }).not_sent).toBeUndefined();
+  expect(decisions.get(folder, id).answer).toMatchObject({ shown_by: 'screen', revision: 2 });
+});
+
 test('an answer is passed on, not carried out, and the screen comes to the last one', () => {
   const { put, answer, presented } = call();
   const { id } = put();

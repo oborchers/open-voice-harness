@@ -128,7 +128,8 @@ export class Desk {
   /** The answer of the user, spoken or typed in a call. A sheet is only seen. */
   answer(folder: string, id: string, input: DeskAnswer): object {
     // The decisions of a series share a number: it means the one that was last shown under it.
-    const named = this.calls.of(folder).numbers.get(id) ?? this.onCard(folder, id) ?? id;
+    // What the user sees on screen comes before what the call remembers.
+    const named = this.onCard(folder, id) ?? this.calls.of(folder).numbers.get(id) ?? id;
     const found = this.find(folder, named);
     if ('sheet' in found) {
       if (found.sheet.basis)
@@ -163,20 +164,22 @@ export class Desk {
     return !!this.visible(this.calls.of(folder), this.ports.decisions.get(folder, id));
   }
 
-  /** The card under this number that a visible page shows. */
+  /** The card under this number that a visible page shows, the last reported one first. */
   private onCard(folder: string, number: string): string | undefined {
     const call = this.calls.of(folder);
-    return [...call.visible.keys()].find((id) => {
+    const shown = [...call.visible].sort(([, a], [, b]) => b.at - a.at);
+    return shown.find(([id]) => {
       const decision = this.ports.decisions.get(folder, id);
       return String(decision.number) === number && !!this.visible(call, decision);
-    });
+    })?.[0];
   }
 
   private decide(folder: string, decision: Decision, input: DeskAnswer): object {
     const call = this.calls.of(folder);
     // A card that is open on a visible page was shown as much as one that the voice asked for.
     const card = this.visible(call, decision);
-    const known = call.given.get(decision.id) ?? (card && { ...card, onScreen: true });
+    // It is the newer evidence, also after the call had given the model an older version.
+    const known = card ?? call.given.get(decision.id);
     // An approval counts only for content that was shown or read aloud. Any other decision may be
     // answered by its number or subject before the call has shown it, and the answer can be changed.
     const unread =
