@@ -49,27 +49,19 @@ interface AreaBox {
   rect: Rect;
 }
 
-/** The heading above the windows of one topic in one column. */
-export interface TopicHead {
-  key: string;
-  lane: string;
-  area: string | undefined;
-  topic: string;
-  rect: Rect;
-}
-
 export interface Layout {
   focus: Focus;
   stage: Size;
   /** How much larger the windows draw what they hold. */
   zoom: number;
   areas: AreaBox[];
-  heads: TopicHead[];
+  /** How often its heights were taken from the drawn windows. */
+  passes: number;
   /** Where each thing lies. */
   windows: Map<string, Rect>;
 }
 
-const space = { edge: 20, gap: 14, area: 28, areaHead: 40, head: 30 };
+const space = { edge: 20, gap: 14, area: 28, areaHead: 40 };
 /** No window is made lower than this. */
 const least = 64;
 /** How wide a column of windows wants to be for each look, and how wide it gets at most. */
@@ -93,10 +85,7 @@ function inFocus<T extends Lying>(things: readonly T[], { level, spot }: Focus):
 interface Area {
   key: string;
   name: string | undefined;
-  /**
-   * In the order of the topics, each topic in the order of its places. Topics with one thing come
-   * first, so that no window stands below a heading that is not its own.
-   */
+  /** In the order of the topics, each topic in the order of its places. */
   things: Lying[];
 }
 
@@ -113,9 +102,7 @@ function byArea(things: readonly Lying[]): Area[] {
   return [...areas].map(([key, lanes]) => ({
     key,
     name: names.get(key),
-    things: [...lanes.values()]
-      .sort((a, b) => Number(a.length > 1) - Number(b.length > 1))
-      .flatMap((lane) => lane.sort((a, b) => order(a) - order(b))),
+    things: [...lanes.values()].flatMap((lane) => lane.sort((a, b) => order(a) - order(b))),
   }));
 }
 
@@ -175,54 +162,30 @@ function asked({ tall }: Lying, width: number, zoom: number): Tall {
   return { want: want * zoom, max: max * zoom };
 }
 
-/** One column of windows before it has heights. */
-interface Column {
-  things: Lying[];
-  x: number;
-  /** The topics whose heading stands in this column. */
-  headed: Set<string>;
-  /** Room left above, so that all columns of an area start on one line. */
-  top: number;
-}
-
 interface Plan {
   area: Area;
   box: Rect;
   width: number;
-  columns: Column[];
+  columns: Lying[][];
 }
 
-/** Where the areas and their columns go, and which things each column holds. */
+/** Where an area goes and which things each of its columns holds. */
 function plan(area: Area, count: number, box: Rect): Plan {
   const width = (box.w - space.gap * (count - 1)) / count;
-  const sizes = new Map<string, number>();
-  for (const thing of area.things) sizes.set(laneKey(thing), (sizes.get(laneKey(thing)) ?? 0) + 1);
-  const named = new Set<string>();
-  const columns = flow(area.things, count, width).map((things, at): Column => {
-    // A topic with more than one thing is named once, where it begins.
-    const headed = new Set(
-      things.map(laneKey).filter((lane) => sizes.get(lane)! > 1 && !named.has(lane)),
-    );
-    for (const lane of headed) named.add(lane);
-    return { things, x: box.x + at * (width + space.gap), headed, top: 0 };
-  });
-  return { area, box, width, columns };
+  return { area, box, width, columns: flow(area.things, count, width) };
 }
 
 /** The height that the windows of a column share. */
-function room({ box }: Plan, { things, headed, top }: Column): number {
-  const taken = space.areaHead + top + headed.size * space.head;
-  return box.h - taken - space.gap * (things.length - 1);
-}
+const room = ({ box }: Plan, things: readonly Lying[]) =>
+  box.h - space.areaHead - space.gap * (things.length - 1);
 
 /** The largest zoom at which every column still shows all that its windows hold. */
 function zoomOf(plans: readonly Plan[]): number {
   const fits = (zoom: number) =>
     plans.every((one) =>
       one.columns.every(
-        (column) =>
-          sum(column.things.map((thing) => asked(thing, one.width, zoom).want)) <=
-          room(one, column),
+        (things) =>
+          sum(things.map((thing) => asked(thing, one.width, zoom).want)) <= room(one, things),
       ),
     );
   return zooms.find(fits) ?? 1;
@@ -258,24 +221,19 @@ function heights(things: readonly Tall[], free: number): number[] {
   return things.map(({ want, max }) => Math.max(least, want + (max - want) * grown));
 }
 
-/** One column of windows from its top, with a heading where a topic with more than one begins. */
-function placeColumn(layout: Layout, planned: Plan, column: Column): void {
-  const { width } = planned;
+/** One column of windows from its top. */
+function placeColumn(layout: Layout, planned: Plan, at: number): void {
+  const { width, box, columns } = planned;
+  const things = columns[at]!;
   const found = heights(
-    column.things.map((thing) => asked(thing, width, layout.zoom)),
-    room(planned, column),
+    things.map((thing) => asked(thing, width, layout.zoom)),
+    room(planned, things),
   );
-  let y = planned.box.y + space.areaHead + column.top;
-  for (const [at, thing] of column.things.entries()) {
-    const lane = laneKey(thing);
-    if (column.headed.has(lane) && !layout.heads.some((head) => head.lane === lane)) {
-      const { area, topic } = thing;
-      const rect = { x: column.x, y, w: width, h: space.head };
-      layout.heads.push({ key: lane, lane, area, topic, rect });
-      y += space.head;
-    }
-    layout.windows.set(thing.id, { x: column.x, y, w: width, h: found[at]! });
-    y += found[at]! + space.gap;
+  const x = box.x + at * (width + space.gap);
+  let y = box.y + space.areaHead;
+  for (const [row, thing] of things.entries()) {
+    layout.windows.set(thing.id, { x, y, w: width, h: found[row]! });
+    y += found[row]! + space.gap;
   }
 }
 
@@ -290,32 +248,23 @@ function plans(areas: readonly Area[], stage: Size, { level }: Focus): Plan[] {
   const width = Math.min(most, (across - inner) / sum(columns));
   const widths = columns.map((n) => n * width + space.gap * (n - 1));
   let x = (stage.w - sum(widths) - space.area * (areas.length - 1)) / 2;
-  const planned = areas.map((area, at) => {
+  return areas.map((area, at) => {
     const box = { x, y: space.edge, w: widths[at]!, h: stage.h - 2 * space.edge };
     x += box.w + space.area;
     return plan(area, columns[at]!, box);
   });
-  align(planned);
-  return planned;
 }
 
-/** With a heading anywhere, every column starts its windows on the line below it. */
-function align(planned: readonly Plan[]): void {
-  const columns = planned.flatMap((one) => one.columns);
-  if (!columns.some((one) => one.headed.size)) return;
-  for (const one of columns) if (!one.headed.has(laneKey(one.things[0]!))) one.top = space.head;
-}
-
-/** Fills the stage with what a look is about. */
-export function layOut(things: readonly Lying[], stage: Size, focus: Focus): Layout {
-  const layout: Layout = { focus, stage, zoom: 1, areas: [], heads: [], windows: new Map() };
+/** Fills the stage with what a look is about. A zoom that is given holds the words as they are. */
+export function layOut(things: readonly Lying[], stage: Size, focus: Focus, zoom?: number): Layout {
+  const layout: Layout = { focus, stage, zoom: 1, areas: [], passes: 0, windows: new Map() };
   const areas = byArea(inFocus(things, focus));
   if (!areas.length) return layout;
   const planned = plans(areas, stage, focus);
-  layout.zoom = zoomOf(planned);
+  layout.zoom = zoom ?? zoomOf(planned);
   for (const one of planned) {
     layout.areas.push({ key: one.area.key, name: one.area.name, rect: one.box });
-    for (const filled of one.columns) placeColumn(layout, one, filled);
+    for (const at of one.columns.keys()) placeColumn(layout, one, at);
   }
   return layout;
 }

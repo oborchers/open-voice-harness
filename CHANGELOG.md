@@ -5,7 +5,7 @@
 ### See everything from afar and ride there
 
 - On a large screen the switch at the top right names five distances: "Card", "Workbench", "Topic", "Area" and "All". Two fingers on a trackpad ride one distance.
-- From afar each question, sheet and text is a window that shows what it holds: the choices, the first page of a PDF, pictures, a web page, a table or the beginning of a text. The windows fill the screen, by area and topic.
+- From afar each question, sheet and text is a window that shows what it holds: what is recommended, the first page of a PDF, pictures, a web page, a table or the beginning of a text. The windows fill the screen, by area and topic.
 - Texts of conversations that have a topic lie there too, quieter than what waits: the newest three of each topic. A press opens one to read.
 - "Work through Private, 3" walks through that part card by card. A press on a window opens its card, and a line of the overview moves the view along.
 - Drag a window onto another of its topic to trade their places. Cmd or Ctrl and Z take your last arrangement back.

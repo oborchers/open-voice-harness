@@ -1,7 +1,9 @@
 import { useLayoutEffect, useState } from 'react';
 import { close, type Camera } from './camera';
-import { areaKey, keep, type Focus, type Layout, type Rect, type Size } from './fields';
+import { areaKey, keep, layOut, type Focus, type Layout, type Rect, type Size } from './fields';
+import { measureWindows } from './measure';
 import type { Tile } from './tiles';
+import { measured } from './window-size';
 
 /** How far away the user looks from, beyond the card and the workbench. */
 export type Level = Focus['level'];
@@ -69,7 +71,42 @@ function useLayouts(tiles: readonly Tile[], look: Look | undefined, size: Size) 
       : keep(kept.layouts[nameOf(everything)], whole, size, everything, true);
   if (ride !== kept.ride || fresh !== held)
     setKept({ layouts: { ...kept.layouts, [name]: fresh }, look: taken, ride });
-  return { layout: fresh, world };
+  const replace = (layout: Layout) =>
+    setKept((now) => ({ ...now, layouts: { ...now.layouts, [name]: layout } }));
+  return { layout: fresh, world, replace };
+}
+
+/**
+ * A layout is first made from a guess of each height. Once its windows are drawn their words are
+ * measured and it is made again. The first time it also chooses anew how large they are drawn;
+ * then that holds and the heights are read at the size that shows. All of it happens before the
+ * paint, and never again while the layout is kept.
+ */
+function useMeasured(
+  element: HTMLElement | null,
+  tiles: readonly Tile[],
+  { layout, replace }: { layout: Layout; replace: (layout: Layout) => void },
+  watched: boolean,
+) {
+  useLayoutEffect(() => {
+    const field = element?.querySelector<HTMLElement>('.field');
+    if (!watched || !field || layout.passes > 2) return;
+    const drawn = measureWindows(field, layout);
+    if (!drawn.size) return;
+    const things = tiles
+      .filter((tile) => layout.windows.has(tile.id))
+      .map((tile) => {
+        const found = drawn.get(tile.id);
+        if (!found) return tile;
+        return {
+          ...tile,
+          tall: measured(found.words, found.pictured ? tile.basis.refs.length : 0),
+        };
+      });
+    const zoom = layout.passes ? layout.zoom : undefined;
+    const next = layOut(things, layout.stage, layout.focus, zoom);
+    replace({ ...next, passes: layout.passes + 1 });
+  });
 }
 
 /** Where the card stands: on its window, and without one in the middle of the stage. */
@@ -83,10 +120,12 @@ const home = (rect: Rect | undefined, { w, h }: Size): Rect =>
 export function useFar(tiles: readonly Tile[], shown: string | undefined) {
   const [look, setLook] = useState<Look>();
   const { element, stage, size } = useStage();
-  const { layout, world } = useLayouts(tiles, look, size);
+  const made = useLayouts(tiles, look, size);
+  const { layout, world } = made;
   /* Windows are filled once the user has looked from afar, and load nothing before that. */
   const [seen, setSeen] = useState(false);
   if (look && !seen) setSeen(true);
+  useMeasured(element, tiles, made, !!look && seen);
   const at = size.w ? close(home(shown ? layout.windows.get(shown) : undefined, size), size) : rest;
   const areas = new Set(tiles.map((tile) => areaKey(tile.area))).size;
   return { look, ride: setLook, layout, world, seen, at, areas, element, stage, size };

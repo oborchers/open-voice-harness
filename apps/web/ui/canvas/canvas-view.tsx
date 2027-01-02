@@ -16,6 +16,7 @@ import { travel, useUndoKey, type Travel } from './travel';
 import type { Answers } from './use-decisions';
 import { useFar, type Spot } from './use-far';
 import { usePinch } from './use-pinch';
+import { usePreloaded } from './use-preloaded';
 import { usePlaces } from './use-places';
 import { useStack, type Stack } from './use-stack';
 import { useFollowCall, type Presented } from './use-presented';
@@ -66,6 +67,7 @@ function useWorld({ ports, narrow, signedIn }: CanvasViewProps, stack: Stack) {
   const tiles = places.canvas
     ? tilesOf({ lists: value, sheets, canvas: places.canvas, placeOf, now })
     : [];
+  usePreloaded(ports, narrow ? [] : tiles);
   const shown = stack.artifact ? undefined : (stack.sheet ?? stack.decision);
   const current = stack.artifact ?? (shown && tileId(shown));
   const far = useFar(tiles, current);

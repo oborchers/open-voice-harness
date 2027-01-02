@@ -10,7 +10,7 @@ import {
   type Lying,
   type Rect,
 } from '../../apps/web/ui/canvas/fields';
-import { tallness } from '../../apps/web/ui/canvas/window-size';
+import { measured, tallness } from '../../apps/web/ui/canvas/window-size';
 import { lists } from '../../apps/web/ui/canvas/model';
 import { tilesOf } from '../../apps/web/ui/canvas/tiles';
 import { decision, decisionId } from './web-canvas-fixtures';
@@ -95,21 +95,28 @@ test('one area alone, or one topic alone, takes the stage', () => {
   expect(business.windows.get('a')!.w).toBeGreaterThan(everywhere.w);
   const news = layOut(lying, stage, { level: 'topic', spot: { area: 'Business', topic: 'news' } });
   expect([...news.windows.keys()]).toEqual(['b']);
-  expect(layOut([], stage, all)).toMatchObject({ areas: [], heads: [] });
+  expect(layOut([], stage, all).areas).toEqual([]);
 });
 
-test('the things of a topic follow their places, and one heading names those with more than one', () => {
+test('the things of a topic lie together, in the order of their places', () => {
   const lying = [
     thing('late', 'Business', 'Fair', 1, { x: 0, y: 18 }),
     thing('free', 'Business', 'Fair'),
     thing('first', 'Business', 'Fair', 1, { x: 32, y: 0 }),
     thing('alone', 'Business', 'News'),
   ];
-  const { windows, heads } = layOut(lying, { w: 500, h: 900 }, all);
+  const { windows } = layOut(lying, { w: 500, h: 900 }, all);
   const down = [...windows].sort(([, a], [, b]) => a.y - b.y).map(([id]) => id);
-  // The topic with one thing stands above, not below the heading of another.
-  expect(down).toEqual(['alone', 'first', 'late', 'free']);
-  expect(heads.map(({ topic }) => topic)).toEqual(['Fair']);
+  expect(down).toEqual(['first', 'late', 'free', 'alone']);
+});
+
+test('once the words of a window are measured, they are not stretched', () => {
+  expect(measured(200, 0)(360)).toEqual({ want: 200, max: 200 });
+  expect(measured(900, 0)(360)).toEqual({ want: 640, max: 640 });
+  const one = measured(200, 1)(360);
+  const two = measured(200, 2)(360);
+  expect(one.want).toBeGreaterThan(two.want);
+  expect(one.max).toBeGreaterThan(two.max);
 });
 
 test('while a layout is looked at it stays as it is, and the next ride makes room', () => {

@@ -48,10 +48,8 @@ function wordsHeight(content: Content, width: number): number {
     if (rest) height += Math.min(4, rows(rest, type.char * 0.9, width)) * type.line + 8;
   }
   if (recommendation) height += rows(recommendation, type.char * 0.9, width) * type.line + 8;
-  if (options?.length) {
-    const across = options.reduce((sum, { label }) => sum + label.length * type.char + 44, 0);
-    height += Math.ceil(across / width) * (type.line + 20);
-  }
+  if (options?.length)
+    height += rows(options.map(({ label }) => label).join(', '), type.char, width) * type.line + 8;
   if (facts?.length) height += facts.length * (type.line + 2) + 8;
   if (text && !facts?.length) height += textHeight(text, width) + 8;
   return height;
@@ -71,4 +69,15 @@ export const tallness =
     const want = Math.min(words, 420);
     // Words alone stretch little: a window is not to stand half empty.
     return { want, max: Math.min(words * 1.1, 520) };
+  };
+
+/** The same once the words are drawn and their height is known. Words are never stretched. */
+export const measured =
+  (words: number, shown: number) =>
+  (width: number): Tall => {
+    const inner = width - 26;
+    if (shown === 1) return { want: words + inner * 0.5, max: words + inner * 1.2 };
+    if (shown) return { want: words + inner * 0.4, max: words + inner * 0.6 };
+    const want = Math.min(words, 640);
+    return { want, max: want };
   };

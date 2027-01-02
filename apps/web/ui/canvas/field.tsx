@@ -1,4 +1,4 @@
-import { aside, areaKey, laneKey, type Layout, type Rect, type TopicHead } from './fields';
+import { aside, areaKey, laneKey, type Layout, type Rect } from './fields';
 import type { Ports } from '../hooks';
 import { Ride } from './ride';
 import type { Tile } from './tiles';
@@ -9,8 +9,8 @@ export interface FieldProps {
   ports: Ports;
   far: Far;
   tiles: Tile[];
-  /** Rides to the area or topic of a heading. */
-  look: (level: 'area' | 'topic', spot: Spot) => void;
+  /** Rides to the area of a heading. */
+  look: (level: 'area', spot: Spot) => void;
   open: (id: string) => void;
   /** Lets two things of one topic trade their places. */
   swap: (tile: Tile, there: Tile) => void;
@@ -61,7 +61,6 @@ function Windows(props: FieldProps) {
         ports={ports}
         tile={tile}
         rect={rect}
-        solo={lane.length < 2 && !!tile.topic}
         signed={signed.size > 1}
         zoom={layout.zoom}
         gone={!placed}
@@ -78,53 +77,26 @@ function partOfWorld({ layout, world }: Far): Rect | undefined {
   return world.areas.find((area) => area.key === areaKey(spot?.area))?.rect;
 }
 
-function Heading({ head, props }: { head: TopicHead; props: FieldProps }) {
-  const inside = props.tiles.filter((tile) => laneKey(tile) === head.lane);
-  const { x: left, y: top, w: width, h: height } = head.rect;
-  const older = inside.filter((tile) => tile.older).length;
-  return (
-    <button
-      type="button"
-      className="field-head field-lane"
-      style={{ left, top, width, height }}
-      onClick={() => props.look('topic', { area: head.area, topic: head.topic })}
-    >
-      {heading(head.topic || 'Other', waiting(inside))}
-      {props.far.layout.focus.level !== 'topic' && older > 0 && (
-        <span className="field-older">+{older} more</span>
-      )}
-    </button>
-  );
-}
-
 function Headings(props: FieldProps) {
   const { far, tiles } = props;
-  const { areas, heads } = far.layout;
-  return (
-    <>
-      {areas.map((area) => {
-        const name = area.name ?? (far.areas > 1 ? 'Other' : '');
-        const inside = tiles.filter((tile) => areaKey(tile.area) === area.key);
-        const { x: left, y: top, w: width } = area.rect;
-        return (
-          name && (
-            <button
-              key={area.key}
-              type="button"
-              className="field-head field-name"
-              style={{ left, top, maxWidth: width }}
-              onClick={() => props.look('area', { area: area.name })}
-            >
-              {heading(name, waiting(inside))}
-            </button>
-          )
-        );
-      })}
-      {heads.map((head) => (
-        <Heading key={head.key} head={head} props={props} />
-      ))}
-    </>
-  );
+  return far.layout.areas.map((area) => {
+    const name = area.name ?? (far.areas > 1 ? 'Other' : '');
+    const inside = tiles.filter((tile) => areaKey(tile.area) === area.key);
+    const { x: left, y: top, w: width } = area.rect;
+    return (
+      name && (
+        <button
+          key={area.key}
+          type="button"
+          className="field-head"
+          style={{ left, top, maxWidth: width }}
+          onClick={() => props.look('area', { area: area.name })}
+        >
+          {heading(name, waiting(inside))}
+        </button>
+      )
+    );
+  });
 }
 
 /**

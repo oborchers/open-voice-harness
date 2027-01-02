@@ -252,15 +252,37 @@ test('from afar no card shows anything, and a ride loads none anew', async () =>
   expect(document.querySelector('h2[tabindex]')).toBe(heading);
 });
 
-test('a window names its topic, and a topic with more than one has a heading', async () => {
+test('a window names its topic, and what to choose is said and not offered', async () => {
   await render();
   await click(distance('All'));
-  expect(windowOf(tile(1)).textContent).toContain('Fair');
+  const shown = windowOf(tile(2)).textContent;
   // One sender alone is not named on every window.
-  expect(windowOf(tile(2)).textContent).toContain('Roof');
-  expect(windowOf(tile(2)).textContent).not.toContain(waiting[1]!.principal);
-  expect(button('Roof · 2')).toBeDefined();
+  expect(shown).toContain('Roof');
+  expect(shown).not.toContain(waiting[1]!.principal);
+  expect(shown).toContain('A First · B Second');
+  expect(windowOf(tile(2)).querySelectorAll('button')).toHaveLength(1);
   expect(button('Private · 3')).toBeDefined();
+});
+
+test('the recommended choice is named, and drawn windows are made as tall as their words', async () => {
+  const held = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains('win-content') ? 208 : 0;
+    },
+  });
+  try {
+    await render([decision(1, { recommended: 'B', topic: 'Fair' })]);
+    await click(distance('All'));
+    const shown = windowOf(tile(1));
+    expect(shown.textContent).toContain('Recommended B Second');
+    // The words and the border, drawn 1.8 times as large as there is room for it.
+    expect(shown.style.height).toBe('378px');
+  } finally {
+    if (held) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', held);
+    else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+  }
 });
 
 test('one area is walked through from afar, and all else stays where it was', async () => {

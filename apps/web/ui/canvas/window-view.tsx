@@ -11,8 +11,6 @@ export interface WindowViewProps {
   ports: Ports;
   tile: Tile;
   rect: Rect;
-  /** It stands alone in its topic, which its head then names. */
-  solo: boolean;
   /** More than one sender brought what lies here, so each window names its own. */
   signed: boolean;
   /** How much larger than close by it draws what it holds. */
@@ -24,8 +22,8 @@ export interface WindowViewProps {
   open: () => void;
 }
 
-const label = ({ number, title, topic, waiting }: Tile, solo: boolean) =>
-  [number && `No. ${number}`, solo && topic, title, waiting > 0 && 'waits for you']
+const label = ({ number, title, topic, waiting }: Tile) =>
+  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you']
     .filter(Boolean)
     .join(', ');
 
@@ -69,17 +67,18 @@ function useWindowDrag(drop: WindowViewProps['drop']) {
 
 /**
  * The line of the head: the number, what the window is of and until when. A question names its
- * topic, everything else itself.
+ * topic, everything else itself and beside that its topic.
  */
-function Head({ tile, solo, signed }: Pick<WindowViewProps, 'tile' | 'solo' | 'signed'>) {
+function Head({ tile, signed }: Pick<WindowViewProps, 'tile' | 'signed'>) {
   const { number, kind, title, topic, note, sender, more, late } = tile;
   const question = kind === 'question';
-  const aside = note ?? (question ? signed && sender : solo && topic);
+  const aside = note ?? (question ? signed && sender : topic);
   return (
     <div className="win-head">
       {number && <span className="win-number">{number}</span>}
       <span className="win-name">{question ? topic || sender : title}</span>
-      {solo && !!more && <span className="win-more">+{more} more</span>}
+      {!question && note && topic && <span className="win-topic">{topic}</span>}
+      {!!more && <span className="win-more">+{more} more</span>}
       <span className={cn('win-note', question && note && 'win-due', late && 'win-late')}>
         {aside}
       </span>
@@ -87,7 +86,22 @@ function Head({ tile, solo, signed }: Pick<WindowViewProps, 'tile' | 'solo' | 's
   );
 }
 
-/** The question itself, what is recommended and what can be chosen. */
+/**
+ * What is recommended, and without that what there is to choose. It is said, not offered: nothing
+ * is chosen from afar.
+ */
+function Choices({ options }: { options: NonNullable<Tile['options']> }) {
+  const found = options.find(({ recommended }) => recommended);
+  if (found)
+    return (
+      <p className="win-pick">
+        Recommended <strong>{found.label}</strong>
+      </p>
+    );
+  return <p className="win-choices">{options.map(({ label: name }) => name).join(' · ')}</p>;
+}
+
+/** The question itself and what is recommended. */
 function Words({ tile }: { tile: Tile }) {
   const { title, recommendation, options } = tile;
   const { lead, rest } = questionParts(title);
@@ -96,15 +110,7 @@ function Words({ tile }: { tile: Tile }) {
       <p className="win-question">{lead}</p>
       {rest && <p className="win-rest">{rest}</p>}
       {recommendation && <p className="win-advice">{recommendation}</p>}
-      {!!options?.length && (
-        <p className="win-options">
-          {options.map(({ label: name, recommended }) => (
-            <span key={name} data-recommended={recommended || undefined}>
-              {name}
-            </span>
-          ))}
-        </p>
-      )}
+      {!!options?.length && <Choices options={options} />}
     </>
   );
 }
@@ -151,7 +157,7 @@ function Basis({ ports, tile }: Pick<WindowViewProps, 'ports' | 'tile'>) {
  * press anywhere opens its card.
  */
 export function WindowView(props: WindowViewProps) {
-  const { ports, tile, rect, solo, signed, zoom, gone, drop, open } = props;
+  const { ports, tile, rect, signed, zoom, gone, drop, open } = props;
   const { moved, onPointerDown, clicked } = useWindowDrag(drop);
   const { x, y, w: width, h: height } = rect;
   return (
@@ -164,7 +170,7 @@ export function WindowView(props: WindowViewProps) {
       style={{ left: x + (moved?.x ?? 0), top: y + (moved?.y ?? 0), width, height }}
     >
       <div className="win-content" style={zoomed(zoom)} inert aria-hidden="true">
-        <Head tile={tile} solo={solo} signed={signed} />
+        <Head tile={tile} signed={signed} />
         <div className="win-body">
           {tile.kind === 'question' && <Words tile={tile} />}
           <Basis ports={ports} tile={tile} />
@@ -174,7 +180,7 @@ export function WindowView(props: WindowViewProps) {
         type="button"
         className="win-press"
         data-tile={tile.id}
-        aria-label={label(tile, solo)}
+        aria-label={label(tile)}
         onPointerDown={onPointerDown}
         onClick={(event) => clicked(event) && open()}
       />

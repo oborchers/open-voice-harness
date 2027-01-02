@@ -100,7 +100,7 @@ beforeAll(() => {
   });
 });
 
-async function render(): Promise<Fakes> {
+async function render(change?: (value: Fakes) => void): Promise<Fakes> {
   const value = fakes([]);
   value.canvasPreview = true;
   value.decisions = questions;
@@ -122,6 +122,7 @@ async function render(): Promise<Fakes> {
     title: one.data.title,
     topic: 'Fair',
   }));
+  change?.(value);
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
     const root = mountApp(document, value.ports);
@@ -171,8 +172,9 @@ test('each window shows what its thing holds, and nothing loads before the first
 });
 
 test('a text that is still on its way shows as a card that waits for it', async () => {
-  const value = await render();
-  value.ports.api.referencedArtifact = () => new Promise(() => {});
+  await render((value) => {
+    value.ports.api.referencedArtifact = () => new Promise(() => {});
+  });
   await click(all());
   await click(named('art_note'));
   expect(document.querySelector('[data-stage] > .ride')!.textContent).not.toContain('Fair ·');
