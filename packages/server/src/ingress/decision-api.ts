@@ -2,10 +2,12 @@ import {
   DecisionMissing,
   DecisionRefused,
   parseDecisionAnswer,
+  type Author,
   parseDecisionPut,
   parseDecisionRead,
   parseDecisionReport,
   parseDecisionShown,
+  parseRecipientList,
   type Decisions,
   type Desk,
   type Reader,
@@ -14,8 +16,11 @@ import {
 import {
   InvalidInput,
   parseId,
+  type Decision,
   type DecisionEntries,
   type DecisionRead,
+  type DecisionReport,
+  type Order,
   type DecisionState,
   type Scheduler,
 } from '@ovh/core/contracts';
@@ -146,15 +151,40 @@ async function shown(call: Call, id: string): Promise<Response> {
   return json(input);
 }
 
+/** A report names a decision, or an order that the log handed to the reporter. */
+export function reportOn(
+  { decisions, folder }: DecisionDesk,
+  id: string,
+  input: DecisionReport,
+  by: Author,
+): Decision | Order {
+  if (id.startsWith('ord_'))
+    return decisions.orders.report(folder, parseId('ord', id), input, by.principal);
+  return decisions.report(folder, parseId('dec', id), input, by);
+}
+
 async function report(call: Call, id: string): Promise<Response> {
   const input = parseDecisionReport(await body(call));
   if (input.id && input.id !== id) throw new InvalidInput('The decision IDs differ');
-  return json(call.desk.decisions.report(call.desk.folder, id, input, author(call)));
+  return json(reportOn(call.desk, id, input, author(call)));
 }
 
-function dispatch(call: Call): Response | Promise<Response> | undefined {
+/** Who orders can reach: the user sees every name, a sender the list of its credential. */
+async function recipients(call: Call): Promise<Response | undefined> {
+  const { decisions, folder } = call.desk;
+  if (call.request.method === 'GET')
+    return json({ recipients: decisions.orders.recipients(folder, reader(call).principal) });
+  if (call.request.method !== 'PUT') return;
+  if (ownPage(call)) return json({ error: 'Only a sender lists recipients' }, 403);
+  const { recipients: list } = parseRecipientList(await body(call));
+  const { principal } = author(call);
+  return json({ recipients: decisions.orders.setRecipients(folder, principal, list) });
+}
+
+function dispatch(call: Call): Response | Promise<Response | undefined> | undefined {
   const { method } = call.request;
   const path = call.url.pathname;
+  if (path === '/v1/recipients') return recipients(call);
   if (path === '/v1/decisions') {
     if (method === 'GET') return list(call);
     return method === 'POST' ? put(call) : undefined;
@@ -163,12 +193,12 @@ function dispatch(call: Call): Response | Promise<Response> | undefined {
   const match = /^\/v1\/decisions\/([^/]+)(\/answer|\/report|\/shown)?$/.exec(path);
   if (!match) return;
   const [, named, action] = match;
+  if (method === 'POST' && action === '/report') return report(call, named!);
   const id = parseId('dec', named!);
   if (method === 'GET' && !action)
     return json(call.desk.decisions.get(call.desk.folder, id, reader(call)));
   if (method !== 'POST' || !action) return;
-  if (action === '/shown') return shown(call, id);
-  return action === '/answer' ? answer(call, id) : report(call, id);
+  return action === '/shown' ? shown(call, id) : answer(call, id);
 }
 
 /** Senders put, read and report decisions; only the user lists, sees and answers them. */
@@ -176,7 +206,7 @@ export function decisionApi(desk: DecisionDesk, isUser: (request: Request) => bo
   return (request: Request, identity: RequestIdentity, valid: () => boolean) => {
     const url = new URL(request.url);
     // Any other path is answered at once, without another step of the promise chain.
-    if (!url.pathname.startsWith('/v1/decisions')) return;
+    if (!/^\/v1\/(decisions|recipients)/.test(url.pathname)) return;
     return deskRequest({ request, url, identity, valid }, isUser, async (call) => {
       try {
         return await dispatch({ ...call, desk });

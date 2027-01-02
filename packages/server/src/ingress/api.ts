@@ -130,7 +130,7 @@ function viewApi(options: ApiOptions, folder: string) {
     decisionDesk(options.store, folder, options.eventScheduler),
     (request) => operatorRequest(request, options),
   );
-  const canvas = canvasApi(canvasDesk(options.store, folder));
+  const canvas = canvasApi(canvasDesk(options.store, folder), options.files);
   const documents = documentApi(
     { documents: options.store.workspace.documents, folder },
     (request) => operatorRequest(request, options),

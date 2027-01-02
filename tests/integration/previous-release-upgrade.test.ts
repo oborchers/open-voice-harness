@@ -256,6 +256,28 @@ test('a text of v0.15.0 lies on the workbench and stays there after a restart', 
   ]);
 });
 
+test('a database of v0.15.0 takes an order, which stays with its entry after a restart', async () => {
+  const options = installation(filesOf('', 'gpt'));
+  const first = start(options);
+  const { decisions } = first.store.workspace;
+  decisions.orders.setRecipients(options.cwd, 'agent-os', [{ name: 'website-main' }]);
+  const user = { principal: 'user', name: 'user', user: true };
+  const item = { ref: 'art_1', kind: 'artifact', title: 'Tile order' } as const;
+  const order = decisions.orders.give(options.cwd, user, {
+    to: 'website-main',
+    text: 'Order it',
+    items: [item],
+  });
+  first.close();
+  const second = start(options);
+  const { entries } = second.store.workspace.decisions.entries(
+    options.cwd,
+    {},
+    { principal: 'agent-os' },
+  );
+  expect(entries).toMatchObject([{ seq: 1, kind: 'order', id: order.id, text: 'Order it' }]);
+});
+
 for (const provider of providers)
   for (const origin of origins)
     test(`a ${provider.adapter} installation ${origin.name} starts with its settings and conversation`, async () => {
