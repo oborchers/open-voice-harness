@@ -124,7 +124,7 @@ function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>)
 function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels, settingUp: boolean) {
   const auth = useAuth(ports);
   const signedIn = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
-  const canvas = useCanvas(ports, { ready: signedIn && !settingUp });
+  const canvas = useCanvas(ports, { ready: signedIn && !settingUp, inCall: ws.calling });
   const answers = useAnswers(ports);
   const settings = useSettingsEntry(ports, panels.close);
   const inSettings = settings.section !== undefined;

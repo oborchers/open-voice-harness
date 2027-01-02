@@ -62,6 +62,7 @@ const byUrgency = (a: Decision, b: Decision): number =>
 /** Decisions and sheets of a working folder as a call reaches them. */
 export class Desk {
   private readonly calls: DeskCalls;
+  private readonly watchers = new Set<(id: string) => void>();
   constructor(private readonly ports: DeskPorts) {
     this.calls = new DeskCalls((folder) => ports.callSince(folder));
   }
@@ -120,7 +121,8 @@ export class Desk {
   read(folder: string, id: string, offset = 0): object {
     const found = this.find(folder, id);
     if ('question' in found) return this.show(folder, this.calls.of(folder), found.question);
-    this.ports.present(folder, [found.sheet.id], this.focus(folder, found.sheet.id));
+    const focus = this.focus(folder, this.calls.of(folder), found.sheet.id);
+    this.ports.present(folder, [found.sheet.id], focus);
     return sheetOf(found.sheet, offset);
   }
 
@@ -140,8 +142,21 @@ export class Desk {
   shown(folder: string, id: string, { revision, visible }: DecisionShown): void {
     const decision = this.ports.decisions.get(folder, id);
     const call = this.calls.of(folder);
-    if (visible && decision.revision === revision) call.visible.set(id, revision);
-    else if (call.visible.get(id) === revision) call.visible.delete(id);
+    if (visible && decision.revision === revision) {
+      call.visible.set(id, revision);
+      for (const watcher of this.watchers) watcher(id);
+    } else if (call.visible.get(id) === revision) call.visible.delete(id);
+  }
+
+  /** Calls back when a screen reports a decision as open. */
+  onShown(watcher: (id: string) => void): () => void {
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
+  }
+
+  /** Whether the current version of a decision is open on a visible page. */
+  onScreen(folder: string, id: string): boolean {
+    return this.visible(this.calls.of(folder), this.ports.decisions.get(folder, id));
   }
 
   private decide(folder: string, decision: Decision, input: DeskAnswer): object {
@@ -233,7 +248,7 @@ export class Desk {
     const onScreen = this.visible(call, decision);
     call.given.set(id, { revision, fingerprint, onScreen });
     if (number) call.numbers.set(String(number), id);
-    this.ports.present(folder, [id], this.focus(folder, id));
+    this.ports.present(folder, [id], this.focus(folder, call, id));
     return decisionOf(decision, onScreen);
   }
 
@@ -241,13 +256,14 @@ export class Desk {
     return call.visible.get(id) === revision;
   }
 
-  private focus(folder: string, ref: string): CanvasPresent {
+  private focus(folder: string, { scope }: DeskCallState, ref: string): CanvasPresent {
     const item = this.itemOf(folder, ref);
     return {
       action: 'focus',
       screen: 'call',
       ref,
       reason: 'discussed',
+      ...(scope && { only: scope }),
       ...(item && { item }),
     };
   }

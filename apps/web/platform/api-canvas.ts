@@ -3,6 +3,7 @@ import type {
   Decision,
   DecisionAnswer,
   DecisionList,
+  DecisionShown,
   Document as Sheet,
   DocumentList,
 } from '@ovh/core/contracts';
@@ -22,6 +23,8 @@ export interface CanvasApi {
   decisions(): Promise<Decision[]>;
   decision(id: string): Promise<Decision>;
   answerDecision(id: string, answer: DecisionAnswer): Promise<AnswerOutcome>;
+  /** Tells which version of a decision is open on a visible page, or no longer. */
+  shownDecision(id: string, shown: DecisionShown): Promise<void>;
   /** An artifact that a decision points to, read without opening or marking it. */
   referencedArtifact(id: string): Promise<Artifact>;
   /** Every current document of the working folder, all pages read. */
@@ -70,6 +73,17 @@ export function canvasApi(fetch: typeof globalThis.fetch, json: Json): CanvasApi
       // A server fault leaves open whether the answer arrived, so it counts as not received.
       if (response.status >= 500) throw new ApiError(response.status);
       return refusal(response);
+    },
+    async shownDecision(id, shown) {
+      const response = await fetch(`/v1/decisions/${encodeURIComponent(id)}/shown`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        // A page that is closed or hidden still says so.
+        keepalive: true,
+        body: JSON.stringify(shown),
+      });
+      if (!response.ok) throw await failure(response);
     },
     referencedArtifact: (id) => json(`/v1/artifacts/${encodeURIComponent(id)}`),
     async documents() {

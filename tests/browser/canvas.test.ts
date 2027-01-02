@@ -75,8 +75,22 @@ interface Opening {
   first?: string;
 }
 
+type Runtime = ReturnType<typeof startTestRuntime>;
+
+/** The decisions of the folder as the voice of a call reaches them. */
+async function voice(runtime: Runtime) {
+  const response = await fetch(new URL('/v1/session', runtime.url));
+  const { session } = (await response.json()) as { session: { folder: string } };
+  const { desk } = runtime.store.workspace;
+  return {
+    list: (name?: string) =>
+      desk.list(session.folder, name) as { first: { id: string; number: number } },
+    onScreen: (id: string) => desk.onScreen(session.folder, id),
+  };
+}
+
 async function withCanvas(
-  run: (url: string, open: typeof openPage) => Promise<void>,
+  run: (url: string, open: typeof openPage, runtime: Runtime) => Promise<void>,
   ask: (url: string) => Promise<void> = askQuestions,
 ) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-canvas-'));
@@ -95,7 +109,7 @@ async function withCanvas(
     });
     expect(response.status).toBe(200);
     await ask(runtime.url);
-    await run(runtime.url, openPage);
+    await run(runtime.url, openPage, runtime);
   } finally {
     runtime.close();
     rmSync(cwd, { force: true, recursive: true });
@@ -128,6 +142,11 @@ const shot = async (page: Page, name: string) => {
 };
 
 const phoneSize = { width: 390, height: 844 };
+
+async function until(done: () => boolean): Promise<void> {
+  for (let tries = 0; tries < 100 && !done(); tries++) await Bun.sleep(50);
+  expect(done()).toBe(true);
+}
 
 test('on a phone the cards are answered with one thumb, also over a lost connection', async () => {
   await withCanvas(async (url, open) => {
@@ -257,6 +276,61 @@ test('the call and a begun message survive the change of view, with one call bar
       expect(await field.count()).toBe(1);
       await bar.getByRole('button', { name: 'End call', exact: true }).click();
       await key(page, 'Start call').waitFor();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+test('what the call talks about comes as the card, and an approval on it counts as shown', async () => {
+  await withCanvas(async (url, open, runtime) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 1440, height: 900 });
+      await key(page, 'Start call').click();
+      await key(page, 'End call').waitFor();
+      await key(page, 'Conversations').click();
+      await page.waitForURL((address) => address.pathname !== '/canvas');
+      const call = await voice(runtime);
+      // The approval is the one question of the office, which the voice asks to stay with.
+      const asked = performance.now();
+      const { first } = call.list();
+      await page.waitForURL('**/canvas');
+      await heading(page, 'Which floor tiles do we order?').waitFor();
+      console.info(`card on screen after ${Math.round(performance.now() - asked)} ms`);
+      await question(page).getByText(`No. ${first.number}`).waitFor();
+      await shot(page, '1440-call-card');
+
+      call.list('Private');
+      await line(page, /^Private/)
+        .and(page.locator('[aria-pressed="true"]'))
+        .waitFor();
+      await key(page, 'End call').click();
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+test('a visible approval is reported to the server until its card leaves', async () => {
+  await withCanvas(async (url, open, runtime) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 1440, height: 900 });
+      const call = await voice(runtime);
+      const listed = await fetch(new URL('/v1/decisions', url), {
+        headers: { origin: new URL(url).origin },
+      });
+      const { decisions } = (await listed.json()) as {
+        decisions: { id: string; content: { key: string } }[];
+      };
+      const invitation = decisions.find(({ content }) => content.key === 'invitation')!;
+      expect(call.onScreen(invitation.id)).toBe(false);
+      await key(page, 'Next').click();
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await until(() => call.onScreen(invitation.id));
+      await key(page, 'Conversations').click();
+      await until(() => !call.onScreen(invitation.id));
     } finally {
       await browser.close();
     }

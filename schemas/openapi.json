@@ -30667,6 +30667,10 @@
               "discussed"
             ],
             "description": "Why a screen changes by itself: discussed when the call talks about it. Absent for a command."
+          },
+          "only": {
+            "type": "string",
+            "description": "The area or topic that the call stays with. Absent for everything and for a command."
           }
         },
         "required": [

@@ -11,10 +11,10 @@ import type {
 export interface DeskPort {
   /** The canvas preview. Off, the tools are what they were without it. */
   enabled(): boolean;
-  list(name?: string, offset?: number): object;
+  list(name?: string, offset?: number): Promise<object>;
   brief(): object;
-  read(id: string, offset: number): object;
-  answer(input: DeskReply): object;
+  read(id: string, offset: number): Promise<object>;
+  answer(input: DeskReply): Promise<object>;
 }
 
 interface DeskReply {
@@ -39,15 +39,15 @@ export function deskStatus(
   desk: DeskPort | undefined,
   input: PreviewStatusInput,
   context?: ToolExecutionContext,
-): JsonValue | undefined {
+): Promise<JsonValue> | undefined {
   if (!desk?.enabled()) return;
   if (input.view === 'decisions') {
     requireUser(context);
-    return desk.list(input.topic, input.offset) as JsonValue;
+    return desk.list(input.topic, input.offset) as Promise<JsonValue>;
   }
   if (input.id === undefined || !named(input.id)) return;
   requireUser(context);
-  return desk.read(input.id, input.offset ?? 0) as JsonValue;
+  return desk.read(input.id, input.offset ?? 0) as Promise<JsonValue>;
 }
 
 /** The part of `answer` that the preview adds. Undefined when the ID names something else. */
@@ -56,7 +56,7 @@ export function deskAnswer(
   input: PreviewAnswerInput,
   requestId: () => string,
   context?: ToolExecutionContext,
-): JsonValue | undefined {
+): Promise<JsonValue> | undefined {
   if (!desk?.enabled() || !named(input.id)) return;
   requireUser(context);
   const { id, option_id, option_ids, content_json, text, kind, until } = input;
@@ -69,7 +69,7 @@ export function deskAnswer(
     ...(text ? { text } : {}),
     ...(kind ? { kind } : {}),
     ...(until ? { until } : {}),
-  }) as JsonValue;
+  }) as Promise<JsonValue>;
 }
 
 function fieldValues(json: string): Record<string, string> {

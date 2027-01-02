@@ -276,6 +276,31 @@ test('a sheet is read by number and marked seen', () => {
   expect(brief()).toEqual({});
 });
 
+test('long texts are cut in the state and paged in a sheet', () => {
+  const { put, brief, documents, desk } = call();
+  put({ question: `${'Long '.repeat(100)}?`, recommendation: 'Because '.repeat(100) });
+  const [line] = brief().decisions!.next;
+  expect(line!.question).toHaveLength(300);
+  const { document } = documents.put(folder, { text: 'x'.repeat(20_000) }, author);
+  expect(desk.read(folder, document.id)).toMatchObject({ total: 20_000, nextOffset: 16_000 });
+  expect(desk.read(folder, document.id, 16_000)).toMatchObject({ nextOffset: null });
+});
+
+test('the screen follows the part that the call stays with, and hears of an open version', () => {
+  const { put, list, desk, presented } = call();
+  const { id } = put({ area: 'Private' });
+  const heard: string[] = [];
+  const stop = desk.onShown((shown) => heard.push(shown));
+  list('Private');
+  expect(presented.at(-1)).toMatchObject({ only: 'Private', ref: id });
+  expect(desk.onScreen(folder, id)).toBe(false);
+  desk.shown(folder, id, { revision: 1, visible: true });
+  expect(desk.onScreen(folder, id)).toBe(true);
+  stop();
+  desk.shown(folder, id, { revision: 1, visible: true });
+  expect(heard).toEqual([id]);
+});
+
 test('a number that names no decision is refused', () => {
   const { run, text, read } = call();
   run({ action: 'open', ref: text() }, user);

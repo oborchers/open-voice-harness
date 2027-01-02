@@ -30,6 +30,7 @@ function Facts({ decision, series, now }: { decision: Decision; series: Series; 
           {series.title} · {series.at} of {series.of}
         </span>
       )}
+      {decision.number && <span>No. {decision.number}</span>}
       <span>{senderName(decision)}</span>
       {topic && <span>{topic}</span>}
       {deadline && (

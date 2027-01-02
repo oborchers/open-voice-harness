@@ -1,14 +1,18 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { canvasPath, isCanvasPath } from '../../platform/paths';
 import type { Ports } from '../hooks';
 import { settingsQueries } from '../settings-queries';
+import { useFollowCall } from './use-presented';
 
 /**
  * Whether the canvas is on screen and whether there is one. With the preview on, a fresh start
  * of the app opens it. With the preview off, its address leads back to the conversations.
  */
-export function useCanvas({ api, env }: Ports, { ready }: { ready: boolean }) {
+export function useCanvas(
+  { api, env }: Ports,
+  { ready, inCall }: { ready: boolean; inCall: boolean },
+) {
   const { route } = env;
   const path = useSyncExternalStore(route.watch, route.path);
   const preview = useQuery({ ...settingsQueries.canvasPreview(api), enabled: ready });
@@ -22,6 +26,12 @@ export function useCanvas({ api, env }: Ports, { ready }: { ready: boolean }) {
     else if (!enabled && isCanvasPath(route.path())) route.home();
     fresh.current = false;
   }, [enabled, route]);
+  // What the call talks about shows on its screen, also when a conversation was in view.
+  const follow = useCallback(() => {
+    const at = route.path();
+    if (!isCanvasPath(at) && !at.startsWith('/settings')) route.go(canvasPath);
+  }, [route]);
+  useFollowCall(enabled && inCall ? follow : undefined);
   return {
     shown,
     /** True once the server said that there is a canvas, so its data may be read. */

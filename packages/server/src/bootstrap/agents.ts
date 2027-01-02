@@ -220,7 +220,7 @@ function installAgentTools(
           ? messages.answerHere(id, text)
           : inbox.answer({ id, text }, context),
       artifacts: artifactPorts(store, sessionId, ports.documents),
-      desk: deskPort(store, sessionId),
+      desk: deskPort(store, sessionId, scheduler),
       requestId: () => identity.next('call'),
       ...recallPorts(store, sessionId, ports.cwd),
       ...(ports.controlCall ? { controlCall: ports.controlCall } : {}),

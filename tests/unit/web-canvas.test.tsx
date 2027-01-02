@@ -115,6 +115,48 @@ test('a fresh start opens the canvas, and "New conversation" stays the start pag
   expect(value.env.route.path()).toBe('/canvas');
 });
 
+async function presented(value: Fakes, seq: number, ref: string, only?: string) {
+  await act(async () => {
+    const data = { action: 'focus', screen: 'call', ref, reason: 'discussed', only };
+    const event = { type: 'canvas.present', seq, folder: '/work/inventory', data };
+    value.events().event(event as unknown as FolderEvent);
+    await Promise.resolve();
+  });
+  await settle();
+}
+/** An approval as a call shows it. */
+const spoken = decision(2, {
+  form: 'approval',
+  approval: { action: 'send this mail', text: 'Come by.' },
+});
+
+test('the screen of a call follows what the call talks about, and no other screen does', async () => {
+  const value = app([decision(1, { area: 'Business' }), spoken]);
+  await render(value);
+  await presented(value, 5, decisionId(2));
+  expect(title()).toBe('Question 1?');
+
+  await click('Conversations');
+  await click('Show conversations');
+  await click('Canvas');
+  await click('Start call');
+  await click('Conversations');
+  await presented(value, 6, decisionId(2));
+  expect(value.env.route.path()).toBe('/canvas');
+  expect(title()).toBe('Question 2?');
+  await presented(value, 7, decisionId(1), 'Business');
+  expect(title()).toBe('Question 1?');
+  expect(counter()).toBe('1 left in Business');
+});
+
+test('an approval on a visible card is reported, and no longer once it leaves', async () => {
+  const value = app([spoken, decision(3)]);
+  await render(value);
+  expect(value.log).toContain(`shown ${decisionId(2)} 1 true`);
+  await click('Conversations');
+  expect(value.log).toContain(`shown ${decisionId(2)} 1 false`);
+});
+
 test('without the preview there is no canvas, and its address leads back', async () => {
   const value = app();
   value.canvasPreview = false;

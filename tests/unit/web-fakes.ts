@@ -779,6 +779,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     },
     referencedArtifact: (id) => run(`reference ${id}`, () => value.artifacts[id]!),
     documents: () => run('documents', () => structuredClone(value.documents)),
+    shownDecision: (id, shown) => run(`shown ${id} ${shown.revision} ${shown.visible}`, () => {}),
     finishDocument: ({ id, series, edition }) =>
       run(`finish ${series} ${edition}`, () => {
         value.documents = value.documents.filter((one) => one.id !== id);

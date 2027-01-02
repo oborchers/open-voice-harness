@@ -342,7 +342,9 @@ it is off, their texts and fields are the ones without the preview.
 - **What counts.** OVH refuses an answer to a decision that it did not show in this call, and to one
   that changed since. The state alone shows nothing, so a stray yes to it answers nothing.
 - **Screen.** A screen follows `canvas.present` with `action: "focus"`, `screen: "call"`, `ref` and
-  `reason: "discussed"`. It reports what it shows with `POST /v1/decisions/{id}/shown`
+  `reason: "discussed"`; `only` names the area or topic that the call stays with. The browser that
+  holds the call shows it as the card, also when a conversation was in view, and moves nothing while
+  the user writes. It reports what it shows with `POST /v1/decisions/{id}/shown`
   (`{"revision": 1, "visible": true}`, only the user). An answer by voice to an approval that is open
   on a visible page is stored as `shown_by: screen`, any other as `read_aloud`.
 

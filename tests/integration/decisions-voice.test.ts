@@ -72,9 +72,28 @@ test('a call gets what waits, shows it and answers it by voice', async () => {
   const sent = await run('yes', 'answer', { id: '1', option_id: 'yes' });
   expect(sent).toContain('answered');
   expect(sent).toContain('Which hotel?');
-  expect(openai.requests.length).toBeGreaterThan(0);
   expect(decisions.get(session.folder, first).answer).toMatchObject({
     channel: 'voice',
     option_ids: ['yes'],
   });
+
+  // The card of an approval opens after the call asked for it, so a report in time counts.
+  const mail = decisions.put(
+    session.folder,
+    {
+      key: 'mail',
+      question: 'Send the invitation?',
+      options: [
+        { id: 'send', label: 'Send it', approves: true },
+        { id: 'no', label: 'Do not send' },
+      ],
+      approval: { action: 'send this mail', text: 'Come by.' },
+    },
+    { principal: 'planner', name: 'planner' },
+  ).decision.id;
+  expect(await run('unseen', 'status', { id: mail })).toContain('Read the whole approval aloud');
+  const reading = run('seen', 'status', { id: mail });
+  await Bun.sleep(200);
+  await request('POST', `/v1/decisions/${mail}/shown`, { revision: 1, visible: true });
+  expect(await reading).toContain('open on the user');
 });

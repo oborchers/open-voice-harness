@@ -3,7 +3,7 @@
  * chose, the versions that were shown and given to the model and those open on a visible page. It lasts one call.
  */
 /** What the model was given and the user could see of a decision when it was shown. */
-export interface Shown {
+interface Shown {
   revision: number;
   fingerprint: string | undefined;
   onScreen: boolean;

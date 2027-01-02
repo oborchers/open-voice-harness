@@ -8515,6 +8515,10 @@ export interface CanvasPresent {
    * Why a screen changes by itself: discussed when the call talks about it. Absent for a command.
    */
   reason?: "discussed";
+  /**
+   * The area or topic that the call stays with. Absent for everything and for a command.
+   */
+  only?: string;
 }
 /**
  * The canvas preview is switched off.

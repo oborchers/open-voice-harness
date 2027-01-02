@@ -14,6 +14,7 @@ function meta({ members }: Row, now: number): { text: string; late: boolean } {
   if (late) parts.unshift('Overdue');
   else if (due && needsAnswer(first, now)) parts.unshift(`Due ${stamp(due)}`);
   parts.push(standing(first, now));
+  if (first.number) parts.unshift(`No. ${first.number}`);
   return { text: parts.filter(Boolean).join(' · '), late };
 }
 

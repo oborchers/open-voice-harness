@@ -154,16 +154,13 @@ function agentHandlers(ports: AgentToolPorts): {
       }));
     },
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
-    answer: (args, context) => {
-      const desk = deskAnswer(
+    answer: async (args, context) =>
+      deskAnswer(
         ports.desk,
         args as unknown as PreviewAnswerInput,
         () => context?.invocationId ?? ports.requestId!(),
         context,
-      );
-      if (desk !== undefined) return Promise.resolve(desk);
-      return answer(ports, args as unknown as AnswerInput, context);
-    },
+      ) ?? answer(ports, args as unknown as AnswerInput, context),
     status: async (args, context) =>
       deskStatus(ports.desk, args, context) ?? status(ports, args, context),
     message_defer: (args) =>

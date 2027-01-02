@@ -85,6 +85,14 @@ export function inScope(place: Placed, scope: Scope): boolean {
 export const sameScope = (a: Scope | undefined, b: Scope | undefined): boolean =>
   key(a?.area) === key(b?.area) && key(a?.topic) === key(b?.topic);
 
+/** The area of this name, else the topic of it, as the voice says them. */
+export function partNamed(all: Thing[], name: string): Scope | undefined {
+  const { areas, topics } = overview(all);
+  const wanted = topicKey(name);
+  const groups = [...areas, ...areas.flatMap((area) => area.topics), ...topics];
+  return groups.find((group) => topicKey(group.name) === wanted)?.scope;
+}
+
 /**
  * One line for each area and topic, in the order in which they first appeared, so that a new
  * arrival moves no line above it.
