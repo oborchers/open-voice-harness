@@ -1,7 +1,6 @@
-import type { Artifact, DatabasePort } from '../contracts';
+import type { Artifact, DatabasePort, DecisionState } from '../contracts';
 import type { Canvas, PublishedSheet } from '../canvas';
 import type { DecisionRow } from '../decision';
-import { finished } from './basis';
 
 interface Inbox {
   db: DatabasePort;
@@ -57,6 +56,9 @@ export function documentPublished(
   if (replaced) canvas.replace(folder, from, replaced, id);
   if (receiving) canvas.receive(folder, from, id);
 }
+
+/** A decision in one of these states asks for nothing any more. */
+const finished: readonly DecisionState[] = ['done', 'failed', 'closed'];
 
 /** The decisions of one edition of a series are one item. */
 const refOf = ({ id, value }: DecisionRow): string => {

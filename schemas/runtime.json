@@ -14638,14 +14638,14 @@
       "post": {
         "request": "FileUpload",
         "response": "FileUploadTicket",
-        "description": "Get a one-time address for the bytes of a new file of a conversation. It is valid for 10 minutes.",
+        "description": "Get a one-time address for the bytes of a new file of a conversation, or with basis of the working folder. It is valid for 10 minutes.",
         "errors": { "404": "Error", "409": "Error" }
       }
     },
     "/v1/files/{file}": {
       "get": {
         "response": "FileDownloadTicket",
-        "description": "Get an address for the bytes of a file of a conversation. It is valid for 10 minutes.",
+        "description": "Get an address for the bytes of a file of a conversation, or without conversation_id of a file of the working folder. It is valid for 10 minutes.",
         "parameters": [
           {
             "in": "path",
@@ -14656,10 +14656,26 @@
           {
             "in": "query",
             "name": "conversation_id",
-            "required": true,
+            "required": false,
             "schema": { "$ref": "#/$defs/ConversationId" }
           }
         ],
+        "errors": { "404": "Error" }
+      }
+    },
+    "/v1/files/{file}/content": {
+      "get": {
+        "response": "",
+        "description": "Read the bytes of a file of the working folder, as the user or as the sender who uploaded it.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": { "$ref": "#/$defs/AttachmentId" }
+          }
+        ],
+        "binary": true,
         "errors": { "404": "Error" }
       }
     },

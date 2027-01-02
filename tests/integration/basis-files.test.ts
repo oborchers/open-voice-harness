@@ -161,6 +161,24 @@ test('a sheet that a decision of its sender names does not count on its own', as
   expect(read.basis).toBe(true);
 });
 
+test('a file of an older sheet stays while a question still names that sheet', async () => {
+  const server = await serve();
+  const plan = await server.upload();
+  const put = (edition: string, refs: string[]) =>
+    server.mine<DocumentPutResult>('/v1/documents', {
+      series: 'plan',
+      edition,
+      text: `Plan ${edition}`,
+      refs,
+    });
+  const { id } = (await put('1', [plan])).document;
+  await server.mine('/v1/decisions', ask([id]));
+  await put('2', []);
+  server.sweep(0);
+  server.sweep(31);
+  expect(server.files.ids()).toEqual([plan]);
+});
+
 test('a file stays while something names it and goes 30 days after', async () => {
   const server = await serve();
   const named = await server.upload();
