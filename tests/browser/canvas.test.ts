@@ -11,9 +11,11 @@ import {
   answersRead,
   askMany,
   askQuestions,
+  askSized,
   askUrgent,
   finishBriefing,
   putBriefing,
+  sized,
 } from './canvas-fixture';
 
 const config = `config_version=1
@@ -436,3 +438,34 @@ test('forty questions with a very long text stay calm, and a part is walked thro
     (url) => askMany(url),
   );
 }, 90_000);
+
+test('a longer question is set smaller and 330 characters take four lines at most', async () => {
+  await withCanvas(async (url, open) => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await open(browser, url, { width: 2560, height: 1067, first: sized[0]! });
+      const set: { size: number; lines: number }[] = [];
+      for (const question of sized) {
+        const title = heading(page, question);
+        await title.waitFor();
+        set.push(
+          await title.evaluate((node) => {
+            const style = getComputedStyle(node);
+            const height = node.getBoundingClientRect().height;
+            return {
+              size: parseFloat(style.fontSize),
+              lines: Math.round(height / parseFloat(style.lineHeight)),
+            };
+          }),
+        );
+        if (question !== sized.at(-1)) await key(page, 'Next').click();
+        else await shot(page, '2560-longest');
+      }
+      expect(set[0]!.size).toBeGreaterThan(set[1]!.size);
+      expect(set[1]!.size).toBeGreaterThan(set[2]!.size);
+      expect(set[2]!.lines).toBeLessThanOrEqual(4);
+    } finally {
+      await browser.close();
+    }
+  }, askSized);
+}, 60_000);

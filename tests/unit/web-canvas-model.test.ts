@@ -53,6 +53,11 @@ test('a long question is read as its first sentence and the rest, a short one as
   expect(model.questionParts(unbroken)).toEqual({ lead: unbroken, rest: '' });
 });
 
+test('a question is set in one of three sizes by its length', () => {
+  const sizes = [90, 91, 180, 181].map((length) => model.questionSize('x'.repeat(length)));
+  expect(sizes).toEqual(['short', 'medium', 'medium', 'long']);
+});
+
 test('an answer can be taken back until its sender has read it', () => {
   const answer = (kind: string) => ({ seq: 1, kind });
   const can = (extra: Partial<Record<keyof Decision, unknown>>) =>

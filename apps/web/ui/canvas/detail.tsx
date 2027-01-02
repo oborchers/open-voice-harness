@@ -7,7 +7,7 @@ import { Controls, type Panel } from './answers';
 import { Basis, hasBasis, Head, Reason } from './card';
 import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
-import { inSeries, laterTimes, neighbours, referenced } from './model';
+import { inSeries, laterTimes, neighbours, questionSize, referenced } from './model';
 import { useUnshown } from './refs';
 import { useShownReport } from './use-presented';
 import { sameScope, scopeName, type Scope } from './scope';
@@ -248,5 +248,6 @@ export function Detail(props: DetailProps) {
     <Basis ports={ports} decision={shown} inCall={inCall} open={open} />
   ) : null;
   const keys = <Keys {...acting} />;
-  return <CardLayout label="Question" {...{ narrow, head, reason, basis, keys }} />;
+  const long = questionSize(shown.content.question) === 'long';
+  return <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />;
 }
