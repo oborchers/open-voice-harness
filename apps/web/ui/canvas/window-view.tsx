@@ -1,4 +1,7 @@
+import { PanelsTopLeft } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { CardMenu } from './card-menu';
+import type { Carry } from './use-carry';
 import { cn } from '../cn';
 import type { Ports } from '../hooks';
 import type { Rect } from './fields';
@@ -20,6 +23,11 @@ export interface WindowViewProps {
   /** Called when the window was dragged and let go this far away. Absent where it has no other. */
   drop: ((dx: number, dy: number) => void) | undefined;
   open: () => void;
+  /** Takes the window to the workbench, and adds it there without a drag. */
+  carry: Carry;
+  lay: () => void;
+  /** It lies on the workbench. */
+  lying: boolean;
 }
 
 const label = ({ number, title, topic, waiting }: Tile) =>
@@ -34,31 +42,38 @@ const zoomed = (zoom: number) => ({
   transform: `scale(${zoom})`,
 });
 
-/** A drag moves the window with the pointer; letting go says how far it went. */
-function useWindowDrag(drop: WindowViewProps['drop']) {
+/**
+ * A drag moves the window with the pointer; letting go says how far it went. Taken out of the
+ * overview it goes back to its place and is carried to the workbench.
+ */
+function useWindowDrag({ tile, drop, carry }: Pick<WindowViewProps, 'tile' | 'drop' | 'carry'>) {
   const [moved, setMoved] = useState<{ x: number; y: number }>();
-  const last = useRef({ x: 0, y: 0 });
+  const last = useRef({ x: 0, y: 0, at: { x: 0, y: 0 } });
   const dragged = useRef(false);
   const press = useDrag({
     start: () => {
       dragged.current = true;
       setMoved({ x: 0, y: 0 });
     },
-    move: (x, y) => {
-      last.current = { x, y };
-      setMoved(last.current);
+    move: (x, y, at) => {
+      last.current = { x, y, at };
+      setMoved(carry.move(tile, at) ? { x: 0, y: 0 } : { x, y });
     },
-    cancel: () => setMoved(undefined),
+    cancel: () => {
+      setMoved(undefined);
+      carry.cancel();
+    },
     drop: () => {
       setMoved(undefined);
-      drop?.(last.current.x, last.current.y);
+      const { x, y, at } = last.current;
+      if (!carry.drop(tile, at)) drop?.(x, y);
     },
   });
   return {
     moved,
     onPointerDown: (event: Parameters<typeof press>[0]) => {
       dragged.current = false;
-      if (drop) press(event);
+      press(event);
     },
     /** The click that ends a drag opens nothing. A key, which has no pointer, always does. */
     clicked: ({ detail }: { detail: number }) => detail === 0 || !dragged.current,
@@ -69,7 +84,7 @@ function useWindowDrag(drop: WindowViewProps['drop']) {
  * The line of the head: the number, what the window is of and until when. A question names its
  * topic, everything else itself and beside that its topic.
  */
-function Head({ tile, signed }: Pick<WindowViewProps, 'tile' | 'signed'>) {
+function Head({ tile, signed, lying }: Pick<WindowViewProps, 'tile' | 'signed' | 'lying'>) {
   const { number, kind, title, topic, note, sender, more, late } = tile;
   const question = kind === 'question';
   const aside = note ?? (question ? signed && sender : topic);
@@ -82,6 +97,7 @@ function Head({ tile, signed }: Pick<WindowViewProps, 'tile' | 'signed'>) {
       <span className={cn('win-note', question && note && 'win-due', late && 'win-late')}>
         {aside}
       </span>
+      {lying && <PanelsTopLeft className="win-lying" aria-label="On the workbench" />}
     </div>
   );
 }
@@ -157,8 +173,14 @@ function Basis({ ports, tile }: Pick<WindowViewProps, 'ports' | 'tile'>) {
  * press anywhere opens its card.
  */
 export function WindowView(props: WindowViewProps) {
-  const { ports, tile, rect, signed, zoom, gone, drop, open } = props;
-  const { moved, onPointerDown, clicked } = useWindowDrag(drop);
+  const { ports, tile, rect, signed, zoom, gone, open, lay, lying } = props;
+  const { moved, onPointerDown, clicked } = useWindowDrag(props);
+  const menu = [
+    [
+      { label: 'Open', run: open },
+      { label: 'Add to workbench', run: lay },
+    ],
+  ];
   const { x, y, w: width, h: height } = rect;
   return (
     <div
@@ -170,20 +192,22 @@ export function WindowView(props: WindowViewProps) {
       style={{ left: x + (moved?.x ?? 0), top: y + (moved?.y ?? 0), width, height }}
     >
       <div className="win-content" style={zoomed(zoom)} inert aria-hidden="true">
-        <Head tile={tile} signed={signed} />
+        <Head tile={tile} signed={signed} lying={lying} />
         <div className="win-body">
           {tile.kind === 'question' && <Words tile={tile} />}
           <Basis ports={ports} tile={tile} />
         </div>
       </div>
-      <button
-        type="button"
-        className="win-press"
-        data-tile={tile.id}
-        aria-label={label(tile)}
-        onPointerDown={onPointerDown}
-        onClick={(event) => clicked(event) && open()}
-      />
+      <CardMenu groups={menu} bare>
+        <button
+          type="button"
+          className="win-press"
+          data-tile={tile.id}
+          aria-label={label(tile)}
+          onPointerDown={onPointerDown}
+          onClick={(event) => clicked(event) && open()}
+        />
+      </CardMenu>
     </div>
   );
 }

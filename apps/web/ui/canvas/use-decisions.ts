@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Decision, DecisionAnswer } from '@ovh/core/contracts';
 import type { Ports } from '../hooks';
-import { useBenchStore } from './use-bench';
 
 const decisionsKey = ['decisions'] as const;
 
@@ -62,7 +61,7 @@ export function useAnswers({ api, env }: Ports) {
   const [outgoing, setOutgoing] = useState<Record<string, Outgoing>>({});
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const bench = useBenchStore();
+  const [benched, setBenched] = useState(false);
   const keep = (decision: Decision) =>
     client.setQueryData<Decision[]>(decisionsKey, (all) =>
       all?.map((other) => (other.id === decision.id ? decision : other)),
@@ -78,8 +77,6 @@ export function useAnswers({ api, env }: Ports) {
       setOutgoing((all) => without(all, id));
       if (outcome.accepted) {
         setDrafts((all) => without(all, id));
-        // Taking an answer back leaves the question as the user laid it out.
-        if (answer.kind !== 'revoke') bench.forget(id);
       } else setRefused((all) => ({ ...all, [id]: outcome.reason }));
       void client.invalidateQueries({ queryKey: decisionsKey });
       return outcome.accepted;
@@ -90,7 +87,8 @@ export function useAnswers({ api, env }: Ports) {
   }
 
   return {
-    bench,
+    /** Whether the workbench is the view. Leaving the canvas keeps it. */
+    bench: { shown: benched, show: setBenched },
     draft: (id: string) => drafts[id] ?? emptyDraft,
     write: (id: string, draft: Draft) => setDrafts((all) => ({ ...all, [id]: draft })),
     state: (id: string) => ({ outgoing: outgoing[id], refused: refused[id] }),

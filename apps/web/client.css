@@ -496,7 +496,6 @@
     --text-2xl: 2.125rem;
   }
   /* A question with nothing beside it stands alone on the screen and is said larger. */
-  /* The workbench keeps its own measures. */
   .decision-card:not([data-wide], [data-bench]) {
     --text-sm: 1.0625rem;
     --text-base: 1.25rem;
@@ -507,20 +506,9 @@
   }
 }
 
-/* The camera of the canvas. Only the distance moves it, never what arrives. */
-.world {
-  transform-origin: 50% 0;
-  transition: transform 0.42s cubic-bezier(0.3, 0.7, 0.1, 1);
-}
+/* On the workbench the card's own box is gone, so that its parts lie on the surface. */
 .world[data-distance='bench'] {
-  transform: scale(0.9);
-  /* Room to scroll what lies at the foot out from under the keys there. */
-  padding-bottom: 4rem;
-}
-@media (prefers-reduced-motion: reduce) {
-  .world {
-    transition: none;
-  }
+  display: contents;
 }
 
 /* The layers of the stage: the card, and over it the world seen from afar. A ride moves both
@@ -912,32 +900,71 @@
   }
 }
 
-/* The parts of a question on the workbench. The order of the elements never changes; a part on
-   top is only drawn there. */
+/* The workbench: one free surface as large as the stage. Its windows are placed by their share of
+   it, so that every screen shows the same arrangement. The order of the elements never changes; a
+   window on top is only drawn there. */
+[data-stage]:has([data-surface]) {
+  background: var(--far);
+}
+[data-surface] .decision-card {
+  --text-lg: 1.0625rem;
+  --text-xl: 1.125rem;
+  --text-2xl: 1.25rem;
+}
+[data-surface] .decision-card .min-h-14 {
+  min-height: 2.75rem;
+}
+@media (min-width: 120rem) {
+  [data-surface] .decision-card {
+    --text-sm: 0.9375rem;
+    --text-base: 1.0625rem;
+    --text-lg: 1.25rem;
+    --text-xl: 1.375rem;
+    --text-2xl: 1.5rem;
+  }
+}
 .bench-piece {
-  position: relative;
-  /* Each part is as high as what it holds, not as high as its neighbour. */
-  height: fit-content;
+  position: absolute;
   display: flex;
   min-width: 0;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: var(--raise);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 6%),
-    0 12px 32px rgb(0 0 0 / 9%);
-}
-.bench-piece[data-pinned] {
-  position: absolute;
   overflow: hidden;
+  border: 1px solid var(--window-line);
+  border-radius: 0.875rem;
+  background: var(--window);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / var(--shade)),
+    0 10px 28px -8px rgb(0 0 0 / var(--shade));
 }
+.bench-piece:focus-within {
+  border-color: var(--muted);
+}
+.bench-head {
+  display: flex;
+  min-height: 2.5rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--window-line);
+  background: var(--window-head);
+}
+.bench-head .win-number {
+  font-size: 0.8125rem;
+}
+/* The number of the question reads as in the overview: it waits. */
+[data-part='question'] .win-number {
+  background: var(--ink);
+  color: var(--bg);
+}
+/* What another brought or moved stands out until it is taken back or moved by hand. */
+.bench-piece:has(> .bench-by) {
+  border-color: var(--ink);
+}
+/* What arrives late scrolls in its own window and moves nothing else. */
 .bench-piece > .bench-body {
   min-height: 0;
   flex: 1;
-}
-/* What arrives late scrolls in its own part and moves nothing else. */
-.bench-piece[data-pinned] > .bench-body {
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -945,26 +972,112 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0 1rem 1rem;
+  padding: 0.75rem 1rem 1rem;
 }
-.bench-padded:first-child {
-  padding-top: 0.75rem;
-}
-/* A referenced thing has a frame of its own on the card; here the part is that frame. */
+/* A referenced thing has a frame of its own on the card; here the window is that frame. */
 .bench-body > section {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-.bench-piece[data-pinned] > .bench-body > section {
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
+.bench-body > section > [data-handle] {
+  background: var(--window-head);
 }
-.bench-piece[data-pinned] .bench-fill {
+.bench-piece .bench-fill {
   height: auto;
   min-height: 0;
   flex: 1;
+}
+.bench-piece .bench-picture {
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+  object-fit: contain;
+}
+/* Who brought a window here, and the way to take that back. */
+.bench-by {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.25rem 2rem 0.25rem 0.75rem;
+  border-top: 1px solid var(--window-line);
+  background: var(--window-head);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.bench-by button {
+  min-height: 2rem;
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.bench-ground {
+  position: absolute;
+  inset: 0;
+}
+.bench-empty {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  color: var(--muted);
+  text-align: center;
+}
+.bench-empty strong {
+  color: var(--ink);
+}
+.bench-zone {
+  position: absolute;
+  z-index: 10000;
+  border: 2px solid var(--muted);
+  border-radius: 0.875rem;
+  pointer-events: none;
+}
+/* A tint of the ink over what lies below. The CSS build gives a mixed colour a solid fallback. */
+.bench-zone::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  content: '';
+  opacity: 0.09;
+}
+.bench-zone[data-preview] {
+  border-style: dashed;
+}
+/* What is carried from the overview to the workbench. */
+.carried {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  max-width: 18rem;
+  translate: -50% -50%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--window-line);
+  border-radius: 0.75rem;
+  background: var(--window);
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 40%);
+  pointer-events: none;
+  font-size: 0.875rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.win-lying {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--muted);
 }
 [data-handle] {
   cursor: grab;
@@ -973,6 +1086,7 @@
   user-select: none;
 }
 .bench-grip {
+  z-index: 1;
   position: absolute;
   right: 0;
   bottom: 0;
@@ -991,6 +1105,10 @@
   border-bottom: 2px solid var(--muted);
   border-bottom-right-radius: 3px;
   content: '';
+  opacity: 0;
+}
+.bench-piece:is(:hover, :focus-within) > .bench-grip::after {
+  opacity: 1;
 }
 :root[data-dragging] {
   -webkit-user-select: none;

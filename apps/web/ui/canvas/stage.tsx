@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import type { Decision } from '@ovh/core/contracts';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Skeleton } from '../skeleton';
-import { BenchKeys, LaidBeside } from './bench-extras';
+import { BenchThings } from './bench-things';
 import { cardLayer, still } from './camera';
 import { Detail, partEntries, Steps } from './detail';
 import { Frame } from './frame';
@@ -12,9 +13,11 @@ import { useSettled } from './refs';
 import { DocumentRows, SheetCard } from './documents';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
-import { BenchContext, card, type Bench } from './parts';
+import { LayContext, type Lay } from './parts';
 import { Ride, useRegistered } from './ride';
 import { scopeName } from './scope';
+import { tileId } from './tiles';
+import { windowKey, type Bench } from './use-bench';
 import type { Answers } from './use-decisions';
 import type { Far } from './use-far';
 import type { Stack } from './use-stack';
@@ -28,6 +31,8 @@ interface StageProps {
   inCall: boolean;
   /** The user looks from afar, where no card shows anything. */
   away?: boolean;
+  /** The workbench is the view: only the question that lies there shows. */
+  laid?: boolean;
 }
 
 /** The counter of a large screen, which stands above whatever the middle shows. */
@@ -83,7 +88,7 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
 }
 
 /** What the middle of the canvas holds: one card, the full list or that nothing is left. */
-function Middle({ ports, answers, stack, narrow, inCall, away }: StageProps) {
+function Middle({ ports, answers, stack, narrow, inCall, away, laid }: StageProps) {
   const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
   const showAll = () => stack.list(true);
   const { artifact } = stack;
@@ -133,6 +138,8 @@ function Middle({ ports, answers, stack, narrow, inCall, away }: StageProps) {
         showAll={showAll}
       />
     );
+  // On an empty workbench, or one without a question, there is nothing more to say.
+  if (laid) return null;
   if (query.isError && !query.data) return <LoadFailed retry={() => void query.refetch()} />;
   // Nothing is said about being done before both have answered.
   if (!query.data || documents.isPending)
@@ -144,20 +151,60 @@ function Middle({ ports, answers, stack, narrow, inCall, away }: StageProps) {
   return <Done stack={stack} />;
 }
 
-/** The workbench of the shown question. It is there also while the question is a card. */
-function useShownBench({ ports, answers, stack }: StageProps): Bench {
-  const { decision, sheet, artifact, listed } = stack;
-  if (!decision || sheet || artifact || listed) return card;
-  const { id } = decision;
-  return {
-    on: answers.bench.on(id),
-    // The card says these two for the version that it shows.
-    removable: false,
-    rests: [],
-    layout: answers.bench.layout(id),
-    change: (next) => answers.bench.change(id, next),
-    extras: <LaidBeside ports={ports} />,
-  };
+/**
+ * The question of the workbench, which need not be the card's. While the card's question is on
+ * its way there it is shown already, so that its pages load only once.
+ */
+function questionThere(bench: Bench, { all, decision }: Stack) {
+  const coming = decision && bench.laying === tileId(decision);
+  const ref = coming ? bench.laying : bench.question;
+  const members = all.filter((one) => tileId(one) === ref).sort(bySeries);
+  // The parts on the server are those of this member, also where the card shows another.
+  return members.find(waitsFor) ?? members[0] ?? (coming ? decision : undefined);
+}
+
+const waitsFor = ({ state }: Decision) => state === 'open' || state === 'clarifying';
+
+/** The order of a series: by position, then by arrival. */
+const bySeries = (a: Decision, b: Decision) =>
+  (a.content.series?.position ?? 0) - (b.content.series?.position ?? 0) ||
+  a.created_at.localeCompare(b.created_at);
+
+/**
+ * What the stage shows while the workbench is the view: its question and nothing of the stack.
+ * Whatever leads to another card or to the list leaves the workbench first.
+ */
+const onWorkbench = (stack: Stack, bench: Bench, leave: () => void): Stack => ({
+  ...stack,
+  decision: questionThere(bench, stack),
+  sheet: undefined,
+  artifact: undefined,
+  listed: false,
+  asked: false,
+  choose: (id) => (leave(), stack.choose(id)),
+  list: (listed) => (leave(), stack.list(listed)),
+  narrowTo: (part) => (leave(), stack.narrowTo(part)),
+});
+
+/** The question with the windows of its parts. */
+function layOf(bench: Bench, { decision }: Stack, card: (id: string) => void): Lay | undefined {
+  if (!decision) return;
+  const ref = tileId(decision);
+  const window = (part: string) =>
+    bench.windows.find(({ key }) => key === windowKey(ref, part === 'question' ? '' : part));
+  return { bench, window, card: () => card(decision.id) };
+}
+
+/** The things of the workbench, which stay once they were looked at, so that nothing reloads. */
+function Things(props: { ports: Ports; bench: Bench; inCall: boolean; shown: boolean }) {
+  const [visited, setVisited] = useState(false);
+  if (props.shown && !visited) setVisited(true);
+  if (!visited) return null;
+  return (
+    <div className={props.shown ? 'contents' : 'hidden'}>
+      <BenchThings {...props} />
+    </div>
+  );
 }
 
 /** The card with all that lies on it, drawn into its tile while the user looks from afar. */
@@ -178,18 +225,22 @@ interface Large extends StageProps, Placing {
   far: Far;
   /** The world seen from afar, which lies over the card. */
   field: ReactNode;
+  bench: Bench;
 }
 
 /** The middle of the canvas. A large screen places it and keeps the counter with it. */
-export function Stage({ counter, far, field, ...props }: Large) {
-  const { decision, sheet, artifact, listed } = props.stack;
+export function Stage({ counter, far, field, bench, ...props }: Large) {
+  const laid = !props.narrow && props.answers.bench.shown;
+  const leave = () => props.answers.bench.show(false);
+  const stack = laid ? onWorkbench(props.stack, bench, leave) : props.stack;
+  const card = (id: string) => (leave(), props.stack.open(id));
+  const { decision, sheet, artifact, listed } = stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
-  const bench = useShownBench(props);
   useRegistered(far.element, far.at, !!far.look);
   if (props.narrow) return <Middle {...props} />;
   return (
-    <BenchContext.Provider value={bench}>
+    <LayContext.Provider value={laid ? layOf(bench, stack, card) : undefined}>
       <div
         ref={far.stage}
         data-stage=""
@@ -198,16 +249,17 @@ export function Stage({ counter, far, field, ...props }: Large) {
         <CardLayer far={far}>
           <Frame
             counter={counter}
+            surface={laid}
             place={listed ? '' : `${artifact ?? shown?.id ?? 'none'} ${settled}`}
           >
-            <World distance={bench.on ? 'bench' : 'card'}>
-              <Middle {...props} away={!!far.look} />
+            <World distance={laid ? 'bench' : 'card'}>
+              <Middle {...props} stack={stack} laid={laid} away={!!far.look} />
             </World>
+            <Things ports={props.ports} bench={bench} inCall={props.inCall} shown={laid} />
           </Frame>
-          {bench.on && decision && <BenchKeys ports={props.ports} decision={decision} />}
         </CardLayer>
         {field}
       </div>
-    </BenchContext.Provider>
+    </LayContext.Provider>
   );
 }

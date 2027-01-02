@@ -21,7 +21,8 @@ export interface BenchItems {
   parts: (ref: string) => readonly QuestionPartTitle[];
 }
 
-const ownTexts: ReadonlySet<string> = new Set(['reply', 'facts', 'context', 'approval']);
+// An approval is read in full, so it lies beside the question like what is referred to.
+const ownTexts: ReadonlySet<string> = new Set(['reply', 'facts', 'context']);
 
 export const viewAt = ({ item, part }: BenchWindow): View | undefined =>
   part ? item.parts[part] : item.views.bench;

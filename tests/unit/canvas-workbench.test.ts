@@ -84,7 +84,7 @@ test('a question lies there with its parts, which have names and letters but no 
     { part: drafts[0], title: 'Draft A', letter: 'A', away: false },
     { part: drafts[1], title: 'Draft B', letter: 'B', away: false },
   ]);
-  expect(at(question!)).toEqual({ x: 0, y: 0, w: 2400, h: 2200 });
+  expect(at(question!)).toEqual({ x: 0, y: 0, w: 2400, h: 3600 });
   expect(question!.parts!.map(spot)).toEqual([
     { x: 2400, y: 0, w: 3600, h: 5400 },
     { x: 6000, y: 0, w: 3600, h: 5400 },
@@ -206,7 +206,7 @@ test('beside a neighbor without a gap, the row makes room, and only that row', (
     [7200, 2400],
   ]);
   expect(at(of(next))).toEqual({ x: 4800, y: 0, w: 2400, h: 5400 });
-  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 2200 });
+  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 3600 });
 });
 
 test('a changed question gets a window for what it gained, and tidy arranges all', () => {
@@ -218,7 +218,7 @@ test('a changed question gets a window for what it gained, and tidy arranges all
   bench({ action: 'move', item: number(id), x: 5000, y: 3000 });
   bench({ action: 'open', ref: text('Note') });
   bench({ action: 'tidy' });
-  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 2200 });
+  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 3600 });
   expect(covering(lying())).toEqual([]);
 });
 
@@ -474,7 +474,7 @@ test('of several windows that nobody placed the largest one makes room', () => {
   bench({ action: 'open', ref: a });
   bench({ action: 'open', ref: b });
   expect(covering(lying())).toEqual([]);
-  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 2200 });
+  expect(at(of(id))).toEqual({ x: 0, y: 0, w: 2400, h: 3600 });
   expect(at(of(b)).w).toBeLessThan(3600);
   bench({ action: 'close', item: number(a) });
   // Two windows over a third: the one in front covers it.

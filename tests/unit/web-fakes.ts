@@ -365,6 +365,9 @@ export interface Fakes {
   documents: Sheet[];
   /** The items of the canvas with their places, and the commands it got. */
   canvasItems: CanvasResult['items'];
+  /** What lies on the workbench, and what a command for it does. */
+  benchItems: CanvasResult['items'];
+  onCommand: ((command: CanvasCommand) => void) | undefined;
   commands: CanvasCommand[];
   /** The files of the working folder, by ID. */
   basisFiles: Record<string, FileDownloadTicket>;
@@ -441,6 +444,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     carriedOut: [],
     documents: [],
     canvasItems: [],
+    benchItems: [],
+    onCommand: undefined,
     commands: [],
     basisFiles: {},
     answered: [],
@@ -794,10 +799,14 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     document: (id) => run(`document ${id}`, () => value.documents.find((one) => one.id === id)!),
     basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
     basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),
-    canvasItems: () => run('canvas', () => structuredClone({ seq: 0, items: value.canvasItems })),
+    canvasItems: (surface) =>
+      run(surface ?? 'canvas', () =>
+        structuredClone({ seq: 0, items: surface ? value.benchItems : value.canvasItems }),
+      ),
     canvasCommand: (command) =>
       run(`canvas ${command.action}`, () => {
         value.commands.push(command);
+        value.onCommand?.(command);
         return { seq: value.commands.length, items: [] };
       }),
     finishDocument: ({ id, series, edition }) =>

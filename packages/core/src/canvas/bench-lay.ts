@@ -10,7 +10,7 @@ export type Role = 'question' | 'text' | 'shown' | 'added';
 
 /** The size that a window takes where there is room for it. */
 export const wanted: Record<Role, Size> = {
-  question: { w: 2400, h: 2200 },
+  question: { w: 2400, h: 2800 },
   text: { w: 2400, h: 1800 },
   shown: { w: 2800, h: 3600 },
   added: { w: 2800, h: 3600 },
@@ -19,9 +19,12 @@ export const wanted: Record<Role, Size> = {
 /** The smallest free place that one more window takes. */
 export const single: Size = { w: 1500, h: 1500 };
 
+/** A question with nothing below it takes more of its column, so that its keys show. */
+const alone = 3600;
+
 /** The question with its texts, in a column on the left. */
 function column(count: number, area: Rect): Rect[] {
-  const head = Math.min(wanted.question.h, area.h);
+  const head = Math.min(count > 1 ? wanted.question.h : alone, area.h);
   const rest = count > 1 ? Math.floor((area.h - head) / (count - 1)) : 0;
   return Array.from({ length: count }, (_, at) =>
     at === 0 ? { ...area, h: head } : { ...area, y: area.y + head + (at - 1) * rest, h: rest },
