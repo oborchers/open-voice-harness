@@ -27,6 +27,7 @@ const approval: DecisionPut = {
 };
 
 interface Spoken {
+  replied?: boolean;
   number?: number;
   id?: string;
   question?: string;
@@ -133,6 +134,30 @@ test('a decision not yet shown is answered by its number, said back and can be c
   expect(reply.unshown!.tell_the_caller).toContain('correct');
   expect(answer('1', { option_ids: ['skip'] }).sent).toMatchObject({ state: 'answered' });
   expect(decisions.get(folder, id).answer).toMatchObject({ option_ids: ['skip'] });
+});
+
+test('an answer in words alone is said back without options, and a long recap stays short', () => {
+  const { put, answer } = call();
+  put({
+    key: 'open',
+    question: `Which ${'very '.repeat(100)}colour?`,
+    options: undefined as never,
+  });
+  const reply = answer('1', { text: 'Green.' });
+  expect(reply.unshown!.question).toHaveLength(300);
+  expect(reply.unshown).toMatchObject({ stored_answer: { kind: 'answer', words: 'Green.' } });
+  expect(reply.unshown!['stored_answer' as 'question']).not.toHaveProperty('options');
+});
+
+test('a question that the sender answered comes back marked as replied', () => {
+  const { put, read, answer, brief, decisions } = call();
+  const { id } = put();
+  read(id);
+  answer(id, { kind: 'question', text: 'Is power included?' });
+  const { answer: entry, revision } = decisions.get(folder, id, author);
+  const report = { kind: 'reply' as const, entry: entry!.seq, revision, text: 'Yes.' };
+  decisions.report(folder, id, report, author);
+  expect(brief().decisions!.next[0]).toMatchObject({ id, replied: true });
 });
 
 test('a question that changed since it was shown is not answered', () => {
