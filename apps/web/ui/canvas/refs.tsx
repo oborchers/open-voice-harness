@@ -9,6 +9,7 @@ import { HtmlView } from '../html-view';
 import { Markdown } from '../markdown';
 import { Skeleton } from '../skeleton';
 import type { Reference } from './model';
+import { Piece, useHandle } from './parts';
 
 interface RefProps extends Reference {
   ports: Ports;
@@ -81,50 +82,65 @@ function Part({
   action?: ReactNode;
   children?: ReactNode;
 }) {
+  const { handle, close } = useHandle();
   return (
     <section
       aria-label={name}
       // Clipped, not scrolled, so that it is never narrower than what it holds.
       className="overflow-clip rounded-2xl border border-line bg-side"
     >
-      <div className="flex items-center gap-2 border-b border-line px-3 last:border-b-0">
+      <div
+        {...handle}
+        className="flex items-center gap-2 border-b border-line px-3 last:border-b-0"
+      >
         <h3 className="min-w-0 flex-1 py-2 text-sm font-semibold break-words">
           {option ? `${option}: ${name}` : name}
         </h3>
         {action}
+        {close}
       </div>
       {children}
     </section>
   );
 }
 
-const tall = 'flex h-[60dvh] min-h-64 flex-col overflow-auto';
+const tall = 'bench-fill flex h-[60dvh] min-h-64 flex-col overflow-auto';
+
+/** Until its content is there, a part has this name. */
+const unnamed = 'Attachment';
 
 /** One artifact that the question points to, as it is now. Reading it here changes nothing. */
 function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
   const { api, env } = ports;
   const { data, isError, refetch } = useQuery<Artifact>(artifactQuery(ports, id));
-  if (isError && !data) return <Failed retry={refetch} />;
-  if (!data) return <Skeleton className="h-24 w-full" />;
-  const conversation = data.sessionId.replace(/^ses_/, 'conv_');
+  const content = () => {
+    if (isError && !data) return <Failed retry={refetch} />;
+    if (!data) return <Skeleton className="h-24 w-full" />;
+    const conversation = data.sessionId.replace(/^ses_/, 'conv_');
+    return (
+      <Part name={data.data.title} option={option}>
+        {data.data.file ? (
+          <div className={tall}>
+            <FileBody
+              api={api}
+              env={env}
+              inCall={inCall}
+              artifact={data}
+              held={false}
+              start={nothing}
+              shown={nothing}
+            />
+          </div>
+        ) : (
+          <Markdown className="px-3 py-2" text={data.data.text} conversation={conversation} />
+        )}
+      </Part>
+    );
+  };
   return (
-    <Part name={data.data.title} option={option}>
-      {data.data.file ? (
-        <div className={tall}>
-          <FileBody
-            api={api}
-            env={env}
-            inCall={inCall}
-            artifact={data}
-            held={false}
-            start={nothing}
-            shown={nothing}
-          />
-        </div>
-      ) : (
-        <Markdown className="px-3 py-2" text={data.data.text} conversation={conversation} />
-      )}
-    </Part>
+    <Piece id={id} name={data?.data.title ?? unnamed} headed={!!data}>
+      {content()}
+    </Piece>
   );
 }
 
@@ -153,16 +169,23 @@ function BasisBody({ ports: { api }, file }: { ports: Ports; file: FileDownloadT
 /** A file of the working folder that a question or sheet points to. */
 function BasisFile({ ports, id, option }: Reference & { ports: Ports }) {
   const { data, isError, refetch } = useQuery<FileDownloadTicket>(fileQuery(ports, id));
-  if (isError && !data) return <Failed retry={refetch} />;
-  if (!data) return <Skeleton className="h-24 w-full" />;
+  const content = () => {
+    if (isError && !data) return <Failed retry={refetch} />;
+    if (!data) return <Skeleton className="h-24 w-full" />;
+    return (
+      <Part
+        name={data.name}
+        option={option}
+        action={<DownloadLink href={basisAddress(id)} name={data.name} />}
+      >
+        <BasisBody ports={ports} file={data} />
+      </Part>
+    );
+  };
   return (
-    <Part
-      name={data.name}
-      option={option}
-      action={<DownloadLink href={basisAddress(id)} name={data.name} />}
-    >
-      <BasisBody ports={ports} file={data} />
-    </Part>
+    <Piece id={id} name={data?.name ?? unnamed} headed={!!data}>
+      {content()}
+    </Piece>
   );
 }
 
@@ -173,17 +196,24 @@ export function Files({ ports, ids }: { ports: Ports; ids: string[] }) {
     .map((id) => <BasisFile key={id} ports={ports} id={id} />);
 }
 
-/** A sheet that the question points to, with its files. */
-function ReferencedSheet({ ports, id, option }: Reference & { ports: Ports }) {
+/** A sheet that the question points to or that was laid beside it, with its files. */
+export function ReferencedSheet({ ports, id, option }: Reference & { ports: Ports }) {
   const { data, isError, refetch } = useQuery<Sheet>(sheetQuery(ports, id));
-  if (isError && !data) return <Failed retry={refetch} />;
-  if (!data) return <Skeleton className="h-24 w-full" />;
-  return (
-    <>
+  const content = () => {
+    if (isError && !data) return <Failed retry={refetch} />;
+    if (!data) return <Skeleton className="h-24 w-full" />;
+    return (
       <Part name={data.title} option={option}>
         <Markdown className="px-3 py-2" text={data.text} />
       </Part>
-      <Files ports={ports} ids={data.refs} />
+    );
+  };
+  return (
+    <>
+      <Piece id={id} name={data?.title ?? unnamed} headed={!!data}>
+        {content()}
+      </Piece>
+      {data && <Files ports={ports} ids={data.refs} />}
     </>
   );
 }
@@ -208,14 +238,16 @@ export function Refs({
     if (id.startsWith('doc_')) return <ReferencedSheet key={id} ports={ports} {...reference} />;
     if (id.startsWith('upl_')) return <BasisFile key={id} ports={ports} {...reference} />;
     const show = open(id);
-    return show ? (
-      <Button key={id} className="self-start" onClick={show}>
-        Open related question
-      </Button>
-    ) : (
-      <p key={id} className="text-sm break-all text-muted">
-        Not shown here: {id}
-      </p>
+    return (
+      <Piece key={id} id={id} name="Related question">
+        {show ? (
+          <Button className="self-start" onClick={show}>
+            Open related question
+          </Button>
+        ) : (
+          <p className="text-sm break-all text-muted">Not shown here: {id}</p>
+        )}
+      </Piece>
     );
   });
 }
