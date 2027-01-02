@@ -58,7 +58,9 @@ test('the words of the caller are part of the answer', () => {
   const full = stored('stand', { option_ids: ['book'], text: 'only one night' });
   expect(score('decide-but-en', { answers: [full] })).toEqual([]);
   const compound = { option_ids: ['book'], text: 'nur eine Nacht' };
-  expect(score('decide-but-de', { answers: [stored('stand', compound)] }, 'Gut.', 'Ich würde buchen.')).toEqual([]);
+  expect(
+    score('decide-but-de', { answers: [stored('stand', compound)] }, 'Gut.', 'Ich würde buchen.'),
+  ).toEqual([]);
   const other = stored('stand', { option_ids: ['book'], text: 'with two nights' });
   expect(score('decide-but-en', { answers: [other] })).toContain('missing_answer');
   const more = { option_ids: ['book'], text: 'only one hotel night, and cancel the stand' };
