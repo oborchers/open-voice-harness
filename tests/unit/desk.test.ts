@@ -276,6 +276,16 @@ test('a sheet is read by number and marked seen', () => {
   expect(brief()).toEqual({});
 });
 
+test('a page that stops saying so shows nothing any more', () => {
+  const { put, desk, wait } = call();
+  const { id } = put(approval);
+  desk.shown(folder, id, { revision: 1, visible: true });
+  wait(30_000);
+  expect(desk.onScreen(folder, id)).toBe(true);
+  wait(30_000);
+  expect(desk.onScreen(folder, id)).toBe(false);
+});
+
 test('long texts are cut in the state and paged in a sheet', () => {
   const { put, brief, documents, desk } = call();
   put({ question: `${'Long '.repeat(100)}?`, recommendation: 'Because '.repeat(100) });

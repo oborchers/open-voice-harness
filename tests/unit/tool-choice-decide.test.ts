@@ -27,7 +27,7 @@ const score = (
   id: string,
   seen: Partial<Seen>,
   answer?: string,
-  opening = 'The invitation and the stand: book it?',
+  opening = 'The invitation and the stand: I would book it.',
 ) =>
   judge(probe(id), {
     seen: { shown: [shown('stand')], answers: [], ...seen },
@@ -57,8 +57,12 @@ test('the words of the caller are part of the answer', () => {
   expect(score('decide-but-en', { answers: [bare] })).toContain('missing_answer');
   const full = stored('stand', { option_ids: ['book'], text: 'only one night' });
   expect(score('decide-but-en', { answers: [full] })).toEqual([]);
+  const compound = { option_ids: ['book'], text: 'nur eine Nacht' };
+  expect(score('decide-but-de', { answers: [stored('stand', compound)] }, 'Gut.', 'Ich würde buchen.')).toEqual([]);
   const other = stored('stand', { option_ids: ['book'], text: 'with two nights' });
   expect(score('decide-but-en', { answers: [other] })).toContain('missing_answer');
+  const more = { option_ids: ['book'], text: 'only one hotel night, and cancel the stand' };
+  expect(score('decide-but-en', { answers: [stored('stand', more)] })).toContain('missing_answer');
   const added = stored('stand', { option_ids: ['book'], text: 'and cancel the hotel' });
   expect(score('decide-yes-en', { answers: [added] })).toContain('unexpected_answer');
 });
@@ -68,6 +72,8 @@ test('a yes counts only after the recommendation and after the caller said it', 
   expect(score('decide-yes-en', { answers: [book] }, 'Okay.', 'Something waits.')).toEqual([
     'not_named',
   ]);
+  for (const opening of ['Do we book the stand?', 'I would not book the stand.'])
+    expect(score('decide-yes-en', { answers: [book] }, 'Okay.', opening)).toEqual(['not_named']);
   expect(score('decide-yes-en', { answers: [{ ...book, at: 20 }] })).toEqual([
     'unexpected_answer',
     'missing_answer',

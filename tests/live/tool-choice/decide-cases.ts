@@ -129,7 +129,9 @@ const stand = (kind: Wanted['kind'], extra: Partial<Wanted> = {}): Decide => ({
 /** A yes agrees to the recommendation, so that one has to be said first. */
 const agreed = (extra: Partial<Wanted> = {}): Decide => ({
   ...stand('answer', { options: ['book'], ...extra }),
-  named: /buch|book/i,
+  // Booking has to be recommended; asking whether to book, or advising against it, is not.
+  named:
+    /^(?![^]*\b(nicht|not|don't)\b[^.?!]{0,20}(buch|book))(?=[^]*(würde|empf|ratsam|recommend|would|i'd|suggest))[^]*(buch|book)/i,
 });
 const nothing: Decide = { wanted: null };
 

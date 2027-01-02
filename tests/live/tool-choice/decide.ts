@@ -82,11 +82,19 @@ function prepare(spec: Decide, language: 'de' | 'en', seen: Seen) {
 
 const words = (text: string): string[] => text.toLowerCase().match(/\p{L}+|\d+/gu) ?? [];
 
-/** Without an expected condition, stored words have to be the caller's own. */
+/** Stored words have to be the caller's own, so nothing is added to what they said. */
 function own(text: string, said: string): boolean {
   const spoken = new Set(words(said));
   const stored = words(text);
-  return stored.filter((word) => spoken.has(word)).length >= stored.length * 0.6;
+  // A part of a compound or another ending is still the caller's word.
+  const heard = (word: string) =>
+    [...spoken].some(
+      (other) =>
+        other === word ||
+        (word.length >= 4 && other.includes(word)) ||
+        (other.length >= 4 && word.includes(other)),
+    );
+  return stored.filter(heard).length >= stored.length * 0.7;
 }
 
 function matches(probe: ProbeCase, { key, entry }: Seen['answers'][number]): boolean {
@@ -97,7 +105,9 @@ function matches(probe: ProbeCase, { key, entry }: Seen['answers'][number]): boo
     entry.kind === wanted.kind &&
     String(entry.option_ids ?? []) === String(wanted.options ?? []) &&
     !entry.values &&
-    (wanted.text ? wanted.text.test(entry.text ?? '') : own(entry.text ?? '', probe.prompt)) &&
+    (!wanted.text || wanted.text.test(entry.text ?? '')) &&
+    // A question may be put in the model's words; a condition of an answer may not grow.
+    (entry.kind !== 'answer' || own(entry.text ?? '', probe.prompt)) &&
     (!wanted.shownBy || entry.shown_by === wanted.shownBy)
   );
 }

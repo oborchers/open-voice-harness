@@ -42,6 +42,8 @@ const briefSheets = 3;
 const listed = 20;
 /** A folder with more waiting decisions than this is sorted over the newest ones. */
 const mostPages = 20;
+/** A page that has not said so for this long, such as one that lost its network, shows nothing. */
+const shownForMs = 40_000;
 const dayMs = 24 * 60 * 60 * 1000;
 
 const matches = (
@@ -143,9 +145,9 @@ export class Desk {
     const decision = this.ports.decisions.get(folder, id);
     const call = this.calls.of(folder);
     if (visible && decision.revision === revision) {
-      call.visible.set(id, revision);
+      call.visible.set(id, { revision, at: Date.parse(this.ports.clock.now()) });
       for (const watcher of this.watchers) watcher(id);
-    } else if (call.visible.get(id) === revision) call.visible.delete(id);
+    } else if (call.visible.get(id)?.revision === revision) call.visible.delete(id);
   }
 
   /** Calls back when a screen reports a decision as open. */
@@ -253,7 +255,8 @@ export class Desk {
   }
 
   private visible(call: DeskCallState, { id, revision }: Decision): boolean {
-    return call.visible.get(id) === revision;
+    const seen = call.visible.get(id);
+    return seen?.revision === revision && Date.parse(this.ports.clock.now()) - seen.at < shownForMs;
   }
 
   private focus(folder: string, { scope }: DeskCallState, ref: string): CanvasPresent {

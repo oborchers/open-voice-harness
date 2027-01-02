@@ -9,6 +9,7 @@ import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { inSeries, laterTimes, neighbours, referenced } from './model';
 import { useUnshown } from './refs';
+import { useShownReport } from './use-presented';
 import { sameScope, scopeName, type Scope } from './scope';
 import type { Answering, Answers } from './use-decisions';
 
@@ -222,6 +223,8 @@ export function Detail(props: DetailProps) {
   const { ports, decision, all, now, inCall, narrow, choose } = props;
   const version = useShownVersion(decision);
   const { shown } = version;
+  // What is reported is what stands on the card, not a newer version that waits for its key.
+  useShownReport(ports, shown);
   const [panel, setPanel] = useState<Panel>();
   const send = useSend({ ...props, ...version });
   const busy = version.newer || !!props.answers.state(decision.id).outgoing;

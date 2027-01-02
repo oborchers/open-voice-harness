@@ -16,8 +16,8 @@ export interface DeskCallState {
   given: Map<string, Shown>;
   /** By number: the decision that was last shown under it. */
   numbers: Map<string, string>;
-  /** By decision ID: the version that is open on a visible page. */
-  visible: Map<string, number>;
+  /** By decision ID: the version that is open on a visible page, and when that was last said. */
+  visible: Map<string, { revision: number; at: number }>;
 }
 
 export class DeskCalls {
@@ -28,7 +28,7 @@ export class DeskCalls {
     const since = this.callSince(folder);
     const known = this.folders.get(folder);
     if (known && known.since === since) return known;
-    const visible = known?.visible ?? new Map<string, number>();
+    const visible = known?.visible ?? new Map<string, { revision: number; at: number }>();
     const next = { since, given: new Map(), numbers: new Map(), visible };
     this.folders.set(folder, next);
     return next;

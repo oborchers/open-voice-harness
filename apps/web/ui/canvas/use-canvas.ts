@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { canvasPath, isCanvasPath } from '../../platform/paths';
 import type { Ports } from '../hooks';
 import { settingsQueries } from '../settings-queries';
-import { useFollowCall } from './use-presented';
+import { forgetPresented, useFollowCall } from './use-presented';
 
 /**
  * Whether the canvas is on screen and whether there is one. With the preview on, a fresh start
@@ -32,6 +32,12 @@ export function useCanvas(
     if (!isCanvasPath(at) && !at.startsWith('/settings')) route.go(canvasPath);
   }, [route]);
   useFollowCall(enabled && inCall ? follow : undefined);
+  const client = useQueryClient();
+  const wasInCall = useRef(inCall);
+  useEffect(() => {
+    if (wasInCall.current && !inCall) forgetPresented(client);
+    wasInCall.current = inCall;
+  }, [client, inCall]);
   return {
     shown,
     /** True once the server said that there is a canvas, so its data may be read. */
