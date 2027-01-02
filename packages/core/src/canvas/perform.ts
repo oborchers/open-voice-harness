@@ -122,11 +122,10 @@ function layer(_: CanvasPorts, run: Run): Item {
 
 function tiled(ports: CanvasPorts, run: Run): Item {
   const target = one(run);
-  const topic = run.fields.topic(target);
   const { id, number } = target;
   const done = tile(run.items, target, run.command, {
-    before: beforeTiling(ports.db, run.folder, id, topic),
-    row: tiledRow(ports.db, run.folder, id, topic),
+    before: beforeTiling(ports.db, run.folder, id),
+    row: tiledRow(ports.db, run.folder, id),
   });
   if (done) lift(run, [target]);
   else {

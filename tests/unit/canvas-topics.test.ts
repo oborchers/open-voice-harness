@@ -187,6 +187,12 @@ test('tiles after a change of topic have a history of their own', () => {
   run({ action: 'tile', item: 1, zone: 'right' }, user);
   expect(run({ action: 'tile', item: 1, restore: true }, user).conflicts).toBeUndefined();
   expect(at(id)).toEqual(here);
+  // Back in the first topic, its earlier stay is no part of the tiles that follow.
+  put('a', { topic: 'Kitchen' });
+  const back = at(id);
+  run({ action: 'tile', item: 1, zone: 'bottom' }, user);
+  run({ action: 'tile', item: 1, restore: true }, user);
+  expect(at(id)).toEqual(back);
 });
 
 test('undo of shelving after a change of topic brings the item into a gap', () => {

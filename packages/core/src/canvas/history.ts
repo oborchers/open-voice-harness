@@ -90,43 +90,65 @@ export function forgetItem(db: DatabasePort, folder: string, id: CanvasItemId): 
 const rectKeys = { place: ['x', 'y'], size: ['w', 'h'] } as const;
 
 function shape({ changes }: Logged, id: CanvasItemId) {
-  return changes.flatMap(({ item, class: screen, property, from, topic }) => {
+  return changes.flatMap(({ item, class: screen, property, from }) => {
     if (item !== id || screen !== 'desk' || (property !== 'place' && property !== 'size'))
       return [];
-    return [{ keys: rectKeys[property], from: from as [number, number], topic }];
+    return [{ keys: rectKeys[property], from: from as [number, number] }];
   });
 }
 
-/**
- * Place and size of a window from before the tiles that it took one after the other in one topic.
- * `foreign` says that the last of them was in another topic than the window is in now.
- */
-export function beforeTiling(db: DatabasePort, folder: string, id: CanvasItemId, topic: string) {
+/** What changed a window, by command or by itself, newest first. */
+function changesTo(db: DatabasePort, folder: string, id: CanvasItemId): Logged[] {
+  const rows = db
+    .query(
+      `SELECT ${columns} FROM canvas_commands WHERE folder=? AND undone_by IS NULL
+        AND action NOT IN ('undo','redo') AND instr(changes,?)>0 ORDER BY seq DESC`,
+    )
+    .all(folder, id) as Row[];
+  return rows.map(logged);
+}
+
+/** Place and size from before the tiles that a window took one after the other. */
+function fromBeforeTiles(entries: readonly Logged[], id: CanvasItemId) {
   let found: Partial<Rect> | undefined;
-  let foreign = false;
-  for (const entry of standing(db, folder, 0).reverse()) {
+  for (const entry of entries) {
     const changed = shape(entry, id);
     if (!changed.length) continue;
     const tiled = entry.action === 'tile' && !entry.input.restore;
-    const elsewhere = changed.some((change) => (change.topic ?? topic) !== topic);
-    // Given back already, arranged by hand before the first tile, or tiled in an earlier topic.
-    if ((found && elsewhere) || (!tiled && (found || entry.input.restore))) break;
+    // Given back already, or arranged otherwise before the first tile.
+    if (!tiled && (found || entry.input.restore)) break;
     if (!tiled) continue;
     found ??= {};
-    foreign ||= elsewhere;
     for (const { keys, from } of changed) [found[keys[0]], found[keys[1]]] = from;
   }
-  return found && { place: found, foreign };
+  return found;
+}
+
+/** The changes since the window came into the topic that it is in now, and those from before. */
+function byTopic(db: DatabasePort, folder: string, id: CanvasItemId) {
+  const all = changesTo(db, folder, id);
+  const switched = all.findIndex((entry) => entry.action === 'topic');
+  const here = switched < 0 ? all : all.slice(0, switched);
+  return { here, earlier: all.slice(here.length) };
+}
+
+/**
+ * Place and size of a window from before its tiles. `foreign` says that they are from another
+ * stay in a topic than the one now.
+ */
+export function beforeTiling(db: DatabasePort, folder: string, id: CanvasItemId) {
+  const { here, earlier } = byTopic(db, folder, id);
+  const own = fromBeforeTiles(here, id);
+  const place = own ?? fromBeforeTiles(earlier, id);
+  return place && { place, foreign: !own };
 }
 
 /** The row that a window stood in before its tiles, if the last change of its place was one. */
-export function tiledRow(db: DatabasePort, folder: string, id: CanvasItemId, topic: string) {
-  const latest = standing(db, folder, 0)
-    .reverse()
-    .find((entry) => shape(entry, id).length);
+export function tiledRow(db: DatabasePort, folder: string, id: CanvasItemId) {
+  const { here } = byTopic(db, folder, id);
+  const latest = here.find((entry) => shape(entry, id).length);
   if (latest?.action !== 'tile' || latest.input.restore) return;
-  if (shape(latest, id).some((change) => change.topic !== topic)) return;
-  return beforeTiling(db, folder, id, topic)?.place.y;
+  return fromBeforeTiles(here, id)?.y;
 }
 
 /** The topic that the log last saw an item in, or with a property that of its last change. */
