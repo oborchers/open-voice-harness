@@ -14,7 +14,7 @@ export function Line({ name, children }: { name: string; children: ReactNode }) 
 }
 
 /** A value that is nothing but an ISO date reads as the user writes dates. */
-export function written(value: string): string {
+function written(value: string): string {
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) ?? [];
   if (!year) return value;
   const date = new Date(Number(year), Number(month) - 1, Number(day));

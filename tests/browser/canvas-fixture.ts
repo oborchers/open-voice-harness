@@ -145,6 +145,21 @@ export async function askUrgent(url: string): Promise<void> {
   });
 }
 
+/** One invented question for each of the three sizes, the longest of 330 characters. */
+export const sized = [60, 150, 330].map((length) => `${'word '.repeat(70).slice(0, length - 1)}?`);
+
+export async function askSized(url: string): Promise<void> {
+  for (const [at, question] of sized.entries()) {
+    await call(url, '/v1/decisions', 'POST', {
+      key: `size-${at}`,
+      question,
+      sender: 'house-agent',
+    });
+    // The stack follows the time of arrival.
+    await Bun.sleep(2);
+  }
+}
+
 /** The answers that reached the log, as a sender reads them. */
 export async function answersRead(url: string): Promise<{ kind: string }[]> {
   const { entries } = await call(url, '/v1/decisions/entries?after=0');
