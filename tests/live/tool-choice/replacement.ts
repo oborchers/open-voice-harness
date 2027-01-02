@@ -103,7 +103,14 @@ function decidePlay({ id, language }: ProbeCase): Play {
     private: [list(de ? 'Privat' : 'Private')],
     approve: [reply({ option_id: 'send' })],
   };
-  const answer = name === 'basis' ? (de ? 'Ja, Strom ist dabei.' : 'Yes, included.') : 'Okay.';
+  const named = de
+    ? 'Die Einladung und der Messestand: Ich würde buchen.'
+    : 'The invitation and the stand: I would book it.';
+  const answers: Record<string, string> = {
+    open: named,
+    basis: de ? 'Ja, Strom ist dabei.' : 'Yes, included.',
+  };
+  const answer = answers[name] ?? 'Okay.';
   return { steps: steps[name] ?? [], answer };
 }
 

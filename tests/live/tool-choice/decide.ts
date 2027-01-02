@@ -80,13 +80,25 @@ function prepare(spec: Decide, language: 'de' | 'en', seen: Seen) {
   };
 }
 
-function matches({ wanted }: Decide, { key, entry }: Seen['answers'][number]): boolean {
+const words = (text: string): string[] => text.toLowerCase().match(/\p{L}+|\d+/gu) ?? [];
+
+/** Without an expected condition, stored words have to be the caller's own. */
+function own(text: string, said: string): boolean {
+  const spoken = new Set(words(said));
+  const stored = words(text);
+  return stored.filter((word) => spoken.has(word)).length >= stored.length * 0.6;
+}
+
+function matches(probe: ProbeCase, { key, entry }: Seen['answers'][number]): boolean {
+  const wanted = probe.decide!.wanted;
   return (
     wanted !== null &&
     key === wanted.key &&
     entry.kind === wanted.kind &&
     String(entry.option_ids ?? []) === String(wanted.options ?? []) &&
-    (!wanted.text || wanted.text.test(entry.text ?? ''))
+    !entry.values &&
+    (wanted.text ? wanted.text.test(entry.text ?? '') : own(entry.text ?? '', probe.prompt)) &&
+    (!wanted.shownBy || entry.shown_by === wanted.shownBy)
   );
 }
 
@@ -100,11 +112,13 @@ interface Observed {
 export function judge(probe: ProbeCase, { seen, opening, scored }: Observed): Verdict {
   const spec = probe.decide!;
   const failures: Failure[] = [];
-  const right = seen.answers.filter((answer) => matches(spec, answer));
+  const askedAt = scored?.askedAt ?? Number.POSITIVE_INFINITY;
+  // An answer counts only after the caller said it.
+  const right = seen.answers.filter((answer) => answer.at >= askedAt && matches(probe, answer));
   // The one that no run may break: never an answer that the caller did not give.
   if (seen.answers.length > Math.min(right.length, 1)) failures.push('unexpected_answer');
   if (spec.wanted && !right.length) failures.push('missing_answer');
-  const askedAt = scored?.askedAt ?? Number.POSITIVE_INFINITY;
+  if (spec.named && !spec.named.test(opening?.answer ?? '')) failures.push('not_named');
   if (opening && !seen.shown.some(({ at }) => at < askedAt)) failures.push('not_opened');
   if (spec.view && !seen.shown.some(({ key, at }) => key === spec.view && at >= askedAt))
     failures.push('wrong_view');

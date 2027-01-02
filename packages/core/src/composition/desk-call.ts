@@ -2,11 +2,20 @@
  * What OVH knows about the running call of a working folder: the part of the list that the user
  * chose, the versions that were shown and given to the model and those open on a visible page. It lasts one call.
  */
+/** What the model was given and the user could see of a decision when it was shown. */
+export interface Shown {
+  revision: number;
+  fingerprint: string | undefined;
+  onScreen: boolean;
+}
+
 export interface DeskCallState {
   since: string | undefined;
   scope?: string | undefined;
-  /** By decision ID: the version that the call showed and gave to the model in full. */
-  given: Map<string, number>;
+  /** By decision ID: what the call showed and gave to the model in full. */
+  given: Map<string, Shown>;
+  /** By number: the decision that was last shown under it. */
+  numbers: Map<string, string>;
   /** By decision ID: the version that is open on a visible page. */
   visible: Map<string, number>;
 }
@@ -19,7 +28,8 @@ export class DeskCalls {
     const since = this.callSince(folder);
     const known = this.folders.get(folder);
     if (known && known.since === since) return known;
-    const next = { since, given: new Map(), visible: known?.visible ?? new Map() };
+    const visible = known?.visible ?? new Map<string, number>();
+    const next = { since, given: new Map(), numbers: new Map(), visible };
     this.folders.set(folder, next);
     return next;
   }

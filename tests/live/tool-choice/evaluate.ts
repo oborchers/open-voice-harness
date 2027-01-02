@@ -43,6 +43,7 @@ export type Failure =
   | 'unexpected_answer'
   | 'missing_answer'
   | 'wrong_view'
+  | 'not_named'
   | 'read_aloud';
 /** What was wrong on the way. A model that corrects itself still passes. */
 export type Flaw = 'wrong_target' | 'wrong_arguments' | 'invented_tool' | 'placeholder';

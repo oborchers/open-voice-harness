@@ -9,7 +9,7 @@ export function deskPort(store: Store, sessionId: SessionId): DeskPort {
   return {
     enabled: () => desk.enabled(),
     brief: () => desk.brief(folder()),
-    list: (name) => desk.list(folder(), name),
+    list: (name, offset) => desk.list(folder(), name, offset),
     read: (id, offset) => desk.read(folder(), id, offset),
     answer: ({ id, ...input }) => desk.answer(folder(), id, input),
   };

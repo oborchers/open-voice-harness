@@ -40,18 +40,24 @@ export interface DeskAnswer {
 const briefDecisions = 5;
 const briefSheets = 3;
 const listed = 20;
+/** A folder with more waiting decisions than this is sorted over the newest ones. */
+const mostPages = 20;
 const dayMs = 24 * 60 * 60 * 1000;
 
-const matches = (scope: string | undefined, { content }: Decision): boolean =>
-  !scope ||
-  [content.area, content.topic].some((name) => name?.toLowerCase() === scope.toLowerCase());
+const matches = (
+  scope: string | undefined,
+  { area, topic }: { area?: string | undefined; topic?: string | undefined },
+): boolean => !scope || [area, topic].some((name) => name?.toLowerCase() === scope.toLowerCase());
 
 /** Deadline first, then the order of arrival. No model sorts. */
 const byUrgency = (a: Decision, b: Decision): number =>
   (a.content.deadline ? Date.parse(a.content.deadline) : Number.MAX_SAFE_INTEGER) -
     (b.content.deadline ? Date.parse(b.content.deadline) : Number.MAX_SAFE_INTEGER) ||
   a.created_at.localeCompare(b.created_at) ||
-  (a.number ?? 0) - (b.number ?? 0);
+  (a.number ?? 0) - (b.number ?? 0) ||
+  // Within a series its own order, else the order of the IDs, which is that of their making.
+  (a.content.series?.position ?? 0) - (b.content.series?.position ?? 0) ||
+  a.id.localeCompare(b.id);
 
 /** Decisions and sheets of a working folder as a call reaches them. */
 export class Desk {
@@ -69,7 +75,7 @@ export class Desk {
     if (!this.enabled()) return {};
     const call = this.calls.of(folder);
     const waiting = this.waiting(folder, call.scope);
-    const sheets = this.sheets(folder);
+    const sheets = this.sheets(folder, call.scope);
     const next = waiting.slice(0, briefDecisions);
     const scope = call.scope ? { only: call.scope } : {};
     return {
@@ -86,23 +92,26 @@ export class Desk {
    * What waits for the user, the most urgent first, and that one on screen. A name narrows it to
    * one area or topic until the call ends; all lifts that.
    */
-  list(folder: string, name?: string): object {
+  list(folder: string, name?: string, offset = 0): object {
     const call = this.calls.of(folder);
     if (name !== undefined) {
       const scope = name.toLowerCase() === 'all' ? undefined : name;
-      if (scope && !this.waiting(folder, scope).length)
-        return { only: scope, open: 0, waiting_elsewhere: this.names(folder) };
+      // A name that nothing of the folder carries, such as a misheard one, changes nothing.
+      if (scope && !this.known(folder, scope))
+        return { unknown: scope, waiting_elsewhere: this.names(folder) };
       call.scope = scope;
     }
     const waiting = this.waiting(folder, call.scope);
-    const sheets = this.sheets(folder);
-    const first = waiting[0];
+    const sheets = this.sheets(folder, call.scope);
+    const first = offset ? undefined : waiting[0];
+    const from = offset || 1;
+    const end = from + listed;
     return {
       ...(call.scope && { only: call.scope }),
       open: waiting.length,
       ...(first && { first: this.show(folder, call, first) }),
-      then: waiting.slice(1, listed).map(decisionLineOf),
-      ...(waiting.length > listed && { more: waiting.length - listed }),
+      then: waiting.slice(from, end).map(decisionLineOf),
+      ...(waiting.length > end && { nextOffset: end }),
       sheets: sheets.slice(0, listed).map(sheetLineOf),
     };
   }
@@ -117,7 +126,8 @@ export class Desk {
 
   /** The answer of the user, spoken or typed in a call. A sheet is only seen. */
   answer(folder: string, id: string, input: DeskAnswer): object {
-    const found = this.find(folder, id);
+    // The decisions of a series share a number: it means the one that was last shown under it.
+    const found = this.find(folder, this.calls.of(folder).numbers.get(id) ?? id);
     if ('sheet' in found) {
       const { number, id: sheet } = found.sheet;
       this.ports.documents.finish(folder, { id: sheet });
@@ -142,8 +152,8 @@ export class Desk {
     const unread =
       known === undefined
         ? 'This decision was not shown yet.'
-        : known !== decision.revision
-          ? 'The question has changed.'
+        : known.revision !== decision.revision || known.fingerprint !== decision.fingerprint
+          ? 'The question or its content has changed.'
           : undefined;
     if (unread) return this.unsent(folder, call, decision, unread);
     let answered: Decision;
@@ -206,7 +216,11 @@ export class Desk {
       ...(until ? { until: new Date(until).toISOString() } : {}),
       ...(approving && {
         fingerprint: decision.fingerprint!,
-        shown_by: call.visible.get(decision.id) === decision.revision ? 'screen' : 'read_aloud',
+        // Open when it was named or open now. A page hidden in between took nothing back.
+        shown_by:
+          call.given.get(decision.id)!.onScreen || this.visible(call, decision)
+            ? 'screen'
+            : 'read_aloud',
         shown_revision: decision.revision,
         shown_at: this.ports.clock.now(),
       }),
@@ -215,9 +229,16 @@ export class Desk {
 
   /** Gives the model the whole decision and puts it on the screen of the call. */
   private show(folder: string, call: DeskCallState, decision: Decision) {
-    call.given.set(decision.id, decision.revision);
-    this.ports.present(folder, [decision.id], this.focus(folder, decision.id));
-    return decisionOf(decision, call.visible.get(decision.id) === decision.revision);
+    const { id, revision, fingerprint, number } = decision;
+    const onScreen = this.visible(call, decision);
+    call.given.set(id, { revision, fingerprint, onScreen });
+    if (number) call.numbers.set(String(number), id);
+    this.ports.present(folder, [id], this.focus(folder, id));
+    return decisionOf(decision, onScreen);
+  }
+
+  private visible(call: DeskCallState, { id, revision }: Decision): boolean {
+    return call.visible.get(id) === revision;
   }
 
   private focus(folder: string, ref: string): CanvasPresent {
@@ -243,14 +264,32 @@ export class Desk {
 
   private waiting(folder: string, scope?: string): Decision[] {
     const now = Date.parse(this.ports.clock.now());
-    return this.ports.decisions
-      .list(folder, ['open'])
-      .decisions.filter(
+    return this.open(folder)
+      .filter(
         (decision) =>
           !(decision.snoozed_until && Date.parse(decision.snoozed_until) > now) &&
-          matches(scope, decision),
+          matches(scope, decision.content),
       )
       .sort(byUrgency);
+  }
+
+  /** Every open decision, over the pages of the store, so that an old urgent one is not lost. */
+  private open(folder: string): Decision[] {
+    const found: Decision[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < mostPages; page++) {
+      const { decisions, next } = this.ports.decisions.list(folder, ['open'], cursor);
+      found.push(...decisions);
+      cursor = next;
+      if (!cursor) break;
+    }
+    return found;
+  }
+
+  private known(folder: string, scope: string): boolean {
+    return this.ports.decisions
+      .topics(folder, scope)
+      .some(({ topic, area }) => matches(scope, { topic, area: area ?? undefined }));
   }
 
   private names(folder: string): string[] {
@@ -258,8 +297,8 @@ export class Desk {
     return [...new Set(names.filter((name) => name !== undefined))];
   }
 
-  private sheets(folder: string): Document[] {
-    return this.ports.documents.list(folder, {}).documents;
+  private sheets(folder: string, scope?: string): Document[] {
+    return this.ports.documents.list(folder, {}).documents.filter((sheet) => matches(scope, sheet));
   }
 
   /** A number names what it names on the canvas; of a series the first that waits. */
@@ -284,9 +323,9 @@ export class Desk {
       .query(
         `SELECT id FROM decisions
         WHERE folder=? AND series_key || coalesce('#' || series_edition,'')=?
-        ORDER BY state<>'open', position, created_at LIMIT 1`,
+        ORDER BY state<>'open', coalesce(snoozed_until,'')>?, position, created_at LIMIT 1`,
       )
-      .get(folder, item.ref) as { id: string } | null;
+      .get(folder, item.ref, this.ports.clock.now()) as { id: string } | null;
     return series?.id ?? item.ref;
   }
 }

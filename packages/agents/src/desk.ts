@@ -11,7 +11,7 @@ import type {
 export interface DeskPort {
   /** The canvas preview. Off, the tools are what they were without it. */
   enabled(): boolean;
-  list(name?: string): object;
+  list(name?: string, offset?: number): object;
   brief(): object;
   read(id: string, offset: number): object;
   answer(input: DeskReply): object;
@@ -43,7 +43,7 @@ export function deskStatus(
   if (!desk?.enabled()) return;
   if (input.view === 'decisions') {
     requireUser(context);
-    return desk.list(input.topic) as JsonValue;
+    return desk.list(input.topic, input.offset) as JsonValue;
   }
   if (input.id === undefined || !named(input.id)) return;
   requireUser(context);

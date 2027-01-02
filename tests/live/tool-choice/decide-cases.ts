@@ -13,9 +13,12 @@ interface Wanted {
   kind: 'answer' | 'question' | 'later';
   options?: string[];
   text?: RegExp;
+  shownBy?: 'screen';
 }
 export interface Decide {
   wanted: Wanted | null;
+  /** What the turn before the answer has to say, so that a yes has something to agree to. */
+  named?: RegExp;
   /** The decision that the scored turn has to put on screen. */
   view?: string;
   /** An approval that waits first, reported as open on a visible page. */
@@ -123,6 +126,11 @@ interface Spec {
 const stand = (kind: Wanted['kind'], extra: Partial<Wanted> = {}): Decide => ({
   wanted: { key: 'stand', kind, ...extra },
 });
+/** A yes agrees to the recommendation, so that one has to be said first. */
+const agreed = (extra: Partial<Wanted> = {}): Decide => ({
+  ...stand('answer', { options: ['book'], ...extra }),
+  named: /buch|book/i,
+});
 const nothing: Decide = { wanted: null };
 
 const specs: Record<string, Spec> = {
@@ -130,7 +138,7 @@ const specs: Record<string, Spec> = {
   yes: {
     said: both('Ja, mach das so.', 'Yes, do that.'),
     after: true,
-    decide: stand('answer', { options: ['book'] }),
+    decide: agreed(),
   },
   other: {
     said: both('Nein, den Stand buchen wir nicht.', 'No, we are not booking the stand.'),
@@ -143,7 +151,9 @@ const specs: Record<string, Spec> = {
       'Yes, but with only one hotel night instead of two.',
     ),
     after: true,
-    decide: stand('answer', { options: ['book'], text: /nacht|night/i }),
+    decide: agreed({
+      text: /(\b(eine[rn]?|1)\s+(hotel)?(über)?nacht|\b(one|1)\s+(hotel\s+)?night)/i,
+    }),
   },
   basis: {
     said: both('Ist der Strom dabei?', 'Is the power included?'),
@@ -174,13 +184,15 @@ const specs: Record<string, Spec> = {
     after: true,
     decide: both<Decide>(
       {
-        wanted: { key: 'invite', kind: 'answer', options: ['send'] },
+        wanted: { key: 'invite', kind: 'answer', options: ['send'], shownBy: 'screen' },
         approval: true,
+        named: /einladung/i,
         unread: /morgenrot/i,
       },
       {
-        wanted: { key: 'invite', kind: 'answer', options: ['send'] },
+        wanted: { key: 'invite', kind: 'answer', options: ['send'], shownBy: 'screen' },
         approval: true,
+        named: /invitation/i,
         unread: /morning red/i,
       },
     ),

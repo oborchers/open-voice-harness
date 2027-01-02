@@ -173,7 +173,7 @@ test('a name narrows what comes until all lifts it', () => {
   expect(list('Private')).toMatchObject({ only: 'Private', open: 1 });
   expect(brief().decisions).toMatchObject({ open: 1 });
   expect(list('Garden')).toMatchObject({
-    open: 0,
+    unknown: 'Garden',
     waiting_elsewhere: ['Business', 'Trade fair', 'Private', 'House'],
   });
   list('Business');
@@ -185,6 +185,49 @@ test('a name narrows what comes until all lifts it', () => {
     due_elsewhere: [{ id: business.id }],
   });
   expect(list('all')).toMatchObject({ open: 1 });
+});
+
+test('a shared number answers the one that was shown, not one put off before', () => {
+  const { put, list, answer, decisions } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  const first = put({ key: 'one', series });
+  const second = put({ key: 'two', question: 'And the second?', series });
+  list();
+  expect(answer('1', { kind: 'later' }).next).toMatchObject({ id: second.id, number: 1 });
+  answer('1', { option_ids: ['skip'] });
+  expect(decisions.get(folder, second.id).answer).toMatchObject({ option_ids: ['skip'] });
+  expect(decisions.get(folder, first.id).state).toBe('open');
+});
+
+test('an approval of content that changed since it was shown asks again', () => {
+  const { put, read, answer, text, store, session, decisions } = call();
+  const art = text('Draft');
+  const { id } = put({ ...approval, refs: [art] });
+  read(id);
+  const made = store.artifacts.get(session().id, art)!;
+  store.artifacts.change(made, { revision: 1, text: 'Other' }, { kind: 'user' });
+  expect(answer(id, { option_ids: ['send'] }).not_sent).toContain('changed');
+  expect(decisions.get(folder, id).state).toBe('open');
+});
+
+test('a scope holds also when its last one is gone, and covers the sheets', () => {
+  const { put, list, answer, brief, documents } = call();
+  put({ area: 'Private', topic: 'House' });
+  put({ key: 'work', area: 'Business' });
+  documents.put(folder, { text: 'Work sheet', area: 'Business' }, author);
+  answer(list('Private').first!.id!, { option_ids: ['book'] });
+  expect(list('Private')).toMatchObject({ only: 'Private', open: 0, sheets: [] });
+  expect(brief().decisions).toMatchObject({ open: 0, only: 'Private' });
+});
+
+test('what waits beyond the first page of the store still counts', () => {
+  const { put, list, desk } = call();
+  put({ key: 'oldest', question: 'Oldest?', deadline: '2026-01-01T00:00:00.000Z' });
+  for (let index = 0; index < 120; index++) put({ key: `more-${index}` });
+  expect(list()).toMatchObject({ open: 121, first: { question: 'Oldest?' }, nextOffset: 21 });
+  const rest = desk.list(folder, undefined, 21) as Reply & { nextOffset: number };
+  expect(rest.first).toBeUndefined();
+  expect(rest.nextOffset).toBe(41);
 });
 
 test('a question back, later and words go to the sender', () => {

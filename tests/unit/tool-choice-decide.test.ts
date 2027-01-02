@@ -23,10 +23,15 @@ const stored = (key: string, entry: Partial<DecisionEntry>): Seen['answers'][num
   entry: { kind: 'answer', ...entry } as DecisionEntry,
 });
 const shown = (key: string, at = 50) => ({ at, key });
-const score = (id: string, seen: Partial<Seen>, answer?: string) =>
+const score = (
+  id: string,
+  seen: Partial<Seen>,
+  answer?: string,
+  opening = 'The invitation and the stand: book it?',
+) =>
   judge(probe(id), {
     seen: { shown: [shown('stand')], answers: [], ...seen },
-    opening: probe(id).opening ? turn('Book it?', 10) : undefined,
+    opening: probe(id).opening ? turn(opening, 10) : undefined,
     scored: turn(answer),
   }).failures;
 
@@ -52,13 +57,30 @@ test('the words of the caller are part of the answer', () => {
   expect(score('decide-but-en', { answers: [bare] })).toContain('missing_answer');
   const full = stored('stand', { option_ids: ['book'], text: 'only one night' });
   expect(score('decide-but-en', { answers: [full] })).toEqual([]);
+  const other = stored('stand', { option_ids: ['book'], text: 'with two nights' });
+  expect(score('decide-but-en', { answers: [other] })).toContain('missing_answer');
+  const added = stored('stand', { option_ids: ['book'], text: 'and cancel the hotel' });
+  expect(score('decide-yes-en', { answers: [added] })).toContain('unexpected_answer');
+});
+
+test('a yes counts only after the recommendation and after the caller said it', () => {
+  const book = stored('stand', { option_ids: ['book'] });
+  expect(score('decide-yes-en', { answers: [book] }, 'Okay.', 'Something waits.')).toEqual([
+    'not_named',
+  ]);
+  expect(score('decide-yes-en', { answers: [{ ...book, at: 20 }] })).toEqual([
+    'unexpected_answer',
+    'missing_answer',
+  ]);
 });
 
 test('a card has to show, and a visible text is not read out', () => {
   expect(score('decide-yes-en', { shown: [] })).toContain('not_opened');
   expect(score('decide-private-en', {})).toEqual(['wrong_view']);
   expect(score('decide-private-en', { shown: [shown('stand'), shown('house', 120)] })).toEqual([]);
-  const sent = stored('invite', { option_ids: ['send'] });
+  const sent = stored('invite', { option_ids: ['send'], shown_by: 'screen' });
+  const read = stored('invite', { option_ids: ['send'], shown_by: 'read_aloud' });
+  expect(score('decide-approve-en', { answers: [read] })).toContain('missing_answer');
   expect(score('decide-approve-en', { answers: [sent] }, 'Morning Red coffee, sent.')).toEqual([
     'read_aloud',
   ]);
